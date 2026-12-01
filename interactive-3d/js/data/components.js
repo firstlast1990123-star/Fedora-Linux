@@ -19,7 +19,7 @@ export const FEDORA_COMPONENTS = [
     tags: ['UEFI / Secure Boot', 'TPM 2.0', 'CPU / GPU / NVMe', 'ACPI'],
     connections: ['Linux Kernel (driver & firmware interface)', 'systemd (systemd-boot / EFI variables)'],
     basePosition: [0, -0.45, 0],
-    explodeOffset: [0, -2.5, 0],
+    explodeOffset: [0, -1.15, 0],
     cameraFocus: { position: [7.2, 2.2, 7.6], target: [0, -0.3, 0] }
   },
   {
@@ -224,10 +224,10 @@ export const COMPONENT_CONNECTIONS = [
 ];
 
 export const CAMERA_PRESETS = {
-  overview: { position: [11.2, 7.5, 12.2], target: [0, 3.55, 0.2] },
-  kernel: { position: [5.6, 3.4, -7.8], target: [0, 2.3, 0] },
-  deploy: { position: [0.0, 5.2, 13.8], target: [0, 4.0, 0.3] },
-  desktop: { position: [-5.2, 7.6, 7.8], target: [-1.0, 5.9, 0.1] },
-  containers: { position: [6.8, 7.8, 7.4], target: [1.8, 5.9, 0.7] },
-  side: { position: [14.8, 5.6, 0.5], target: [0, 4.1, 0] }
+  overview: { position: [9.5, 6.2, 10.8], target: [0, 3.2, 0.05] },
+  kernel: { position: [4.8, 3.0, -6.6], target: [0, 2.0, 0] },
+  deploy: { position: [0.0, 4.9, 11.2], target: [0, 3.9, 0.3] },
+  desktop: { position: [-4.4, 7.2, 6.6], target: [-1.0, 5.8, 0.1] },
+  containers: { position: [5.6, 7.4, 6.2], target: [1.7, 5.8, 0.6] },
+  side: { position: [12.8, 5.1, 0.4], target: [0, 3.7, 0] }
 };

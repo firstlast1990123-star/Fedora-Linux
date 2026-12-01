@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Fedora Linux — Interactive 3D Architecture Prototype (Three.js r187)</title>
+  <title>Fedora Linux — Kiến trúc 3D Tương tác</title>
+  <link rel="icon" href="./assets/brand/fedora_white-and-blue-f-white-text.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="./css/style.css" />
   <script type="importmap">
     {
@@ -18,46 +19,110 @@
   <div id="app">
     <canvas id="scene-canvas" aria-label="Fedora Linux 3D Architecture Viewport"></canvas>
 
-    <!-- Top Header Bar -->
+    <!-- Clean Top Header -->
     <header class="hud-top">
       <div class="brand-block">
-        <div class="brand-badge" aria-hidden="true">F</div>
-        <div>
-          <h1>Fedora Linux — Kiến trúc 3D Tương tác</h1>
-          <p class="subtitle">Prototype Giai đoạn 2 · Three.js r187 (Local Offline) · 11 thành phần tách biệt</p>
-        </div>
+        <img
+          src="./assets/brand/fedora_white-and-blue-f-white-text.svg"
+          alt="Logo chính thức Fedora"
+          class="brand-logo"
+          width="38"
+          height="38"
+        />
+        <h1>Fedora Linux — Kiến trúc 3D Tương tác</h1>
       </div>
 
-      <div class="stats-bar" id="stats-bar" aria-live="polite">
-        <div class="stat-pill">
-          <span class="stat-label">FPS</span>
-          <span class="stat-value" id="stat-fps">--</span>
-        </div>
-        <div class="stat-pill">
-          <span class="stat-label">Min FPS</span>
-          <span class="stat-value" id="stat-min-fps">--</span>
-        </div>
-        <div class="stat-pill">
-          <span class="stat-label">Frame</span>
-          <span class="stat-value" id="stat-frame">-- ms</span>
-        </div>
-        <div class="stat-pill">
-          <span class="stat-label">Draw Calls</span>
-          <span class="stat-value" id="stat-calls">--</span>
-        </div>
-        <div class="stat-pill">
-          <span class="stat-label">Triangles</span>
-          <span class="stat-value" id="stat-tris">--</span>
-        </div>
-        <div class="stat-pill">
-          <span class="stat-label">WebGL</span>
-          <span class="stat-value" id="stat-webgl">--</span>
-        </div>
+      <div class="header-actions">
+        <button
+          type="button"
+          class="hdr-btn"
+          id="toggle-perf-hud"
+          aria-expanded="false"
+          aria-controls="stats-bar"
+          title="Phím tắt: P"
+        >
+          Hiện thông số
+        </button>
+        <a
+          href="./architecture-guide.html"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="hdr-btn hdr-btn-primary"
+          id="open-arch-guide"
+        >
+          Mở tài liệu cấu trúc
+        </a>
       </div>
     </header>
 
-    <!-- Left Quick Component List & Controls -->
-    <aside class="hud-left" aria-label="Điều khiển mô hình và danh sách thành phần">
+    <!-- Toggleable Performance HUD (hidden by default) -->
+    <div class="stats-bar hidden" id="stats-bar" aria-live="polite">
+      <div class="stat-pill">
+        <span class="stat-label">FPS</span>
+        <span class="stat-value" id="stat-fps">--</span>
+      </div>
+      <div class="stat-pill">
+        <span class="stat-label">Min FPS</span>
+        <span class="stat-value" id="stat-min-fps">--</span>
+      </div>
+      <div class="stat-pill">
+        <span class="stat-label">Frame</span>
+        <span class="stat-value" id="stat-frame">-- ms</span>
+      </div>
+      <div class="stat-pill">
+        <span class="stat-label">Draw Calls</span>
+        <span class="stat-value" id="stat-calls">--</span>
+      </div>
+      <div class="stat-pill">
+        <span class="stat-label">Triangles</span>
+        <span class="stat-value" id="stat-tris">--</span>
+      </div>
+      <div class="stat-pill">
+        <span class="stat-label">WebGL</span>
+        <span class="stat-value" id="stat-webgl">--</span>
+      </div>
+    </div>
+
+    <!-- Left Edge Hover Trigger & Accessible Sidebar Handle -->
+    <div id="sidebar-edge-trigger" class="sidebar-edge-trigger" aria-hidden="true"></div>
+    <button
+      type="button"
+      id="sidebar-toggle-btn"
+      class="sidebar-toggle-btn"
+      aria-expanded="false"
+      aria-controls="left-sidebar"
+      title="Mở/đóng bảng điều khiển (Phím tắt: M)"
+    >
+      <span class="toggle-icon" aria-hidden="true">☰</span>
+      <span>Điều khiển</span>
+    </button>
+
+    <!-- Auto-Hide Left Sidebar -->
+    <aside id="left-sidebar" class="hud-left" aria-label="Điều khiển mô hình và danh sách thành phần">
+      <div class="sidebar-topbar">
+        <span class="sidebar-title">Bảng điều khiển</span>
+        <div class="sidebar-topbar-actions">
+          <button
+            type="button"
+            id="sidebar-pin-btn"
+            class="pin-btn"
+            aria-pressed="false"
+            title="Ghim hoặc bỏ ghim thanh điều khiển"
+          >
+            Ghim
+          </button>
+          <button
+            type="button"
+            id="sidebar-close-btn"
+            class="icon-close-btn"
+            aria-label="Đóng thanh điều khiển"
+            title="Đóng (Esc)"
+          >
+            ✕
+          </button>
+        </div>
+      </div>
+
       <section class="panel-section">
         <div class="section-header">
           <h2>Chất lượng Render</h2>
@@ -69,7 +134,7 @@
           <button type="button" class="seg-btn" data-quality="performance">Performance</button>
         </div>
         <p class="micro-note" id="quality-detail">
-          DPR ≤ 1.5 · Bóng đổ mềm · Đầy đủ luồng dữ liệu
+          DPR ≤ 1.5 · Bóng đổ mềm · Đầy đủ chi tiết phụ &amp; luồng dữ liệu
         </p>
       </section>
 
@@ -93,7 +158,7 @@
         <div class="toggle-row">
           <label class="checkbox-label">
             <input type="checkbox" id="toggle-flow" checked />
-            <span>Hoạt ảnh luồng kiến trúc</span>
+            <span>Hoạt ảnh luồng</span>
           </label>
           <label class="checkbox-label">
             <input type="checkbox" id="toggle-links" checked />
@@ -125,45 +190,32 @@
       </section>
     </aside>
 
-    <!-- Right Component Inspector -->
-    <aside class="hud-right" id="inspector-panel" aria-label="Component Inspector">
-      <div class="inspector-header">
-        <span class="layer-chip" id="insp-layer">Tổng quan hệ thống</span>
-        <h2 id="insp-title">Chọn một thành phần 3D</h2>
-        <p class="insp-subtitle" id="insp-role">
-          Nhấp trực tiếp vào khối 3D hoặc chọn từ danh sách bên trái để xem vai trò kỹ thuật.
-        </p>
+    <!-- Compact Floating Selection Pill (appears only when a component is selected) -->
+    <div id="selection-pill" class="selection-pill hidden" role="region" aria-live="polite" aria-label="Thành phần đang chọn">
+      <div class="sel-pill-info">
+        <span class="layer-chip" id="insp-layer">Tổng quan</span>
+        <strong id="insp-title">Thành phần</strong>
+        <p id="insp-role"></p>
       </div>
-
-      <div class="inspector-body" id="insp-body">
-        <div class="info-card">
-          <h3>Vai trò kỹ thuật thực tế trong Fedora</h3>
-          <p id="insp-real-role">
-            Mô hình phân tách đúng 11 thành phần theo nhiệm vụ kỹ thuật: từ phần cứng bên ngoài Fedora, nhân Linux, systemd user-space, hai mô hình triển khai DNF5/RPM vs OSTree/rpm-ostree, lớp bảo mật xuyên tầng SELinux (LSM), giao thức Wayland, compositor GNOME/Mutter &amp; KDE/KWin, media PipeWire tới Podman/Toolbx và Flatpak.
-          </p>
-        </div>
-
-        <div class="info-card metaphor-card">
-          <h3>Phân biệt ẩn dụ 3D &amp; Triển khai thật</h3>
-          <p id="insp-metaphor">
-            Không gian 3D tách các cụm theo tầng và nhánh để dễ quan sát bằng mắt. Trong thực tế, SELinux chạy qua LSM hooks trong nhân Linux chứ không phải khung lưới vật lý, và một máy thường chạy DNF5/RPM hoặc OSTree/rpm-ostree, GNOME/Mutter hoặc KDE/KWin tùy Edition/Spin.
-          </p>
-        </div>
-
-        <div class="info-card">
-          <h3>Công nghệ &amp; Liên kết chính</h3>
-          <ul class="tag-list" id="insp-tags"></ul>
-          <p class="connections-text" id="insp-connections"></p>
-        </div>
+      <div class="sel-pill-actions">
+        <a
+          id="insp-guide-link"
+          href="./architecture-guide.html"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="pill-btn pill-btn-primary"
+        >
+          Chi tiết ↗
+        </a>
+        <button type="button" id="pill-overview-btn" class="pill-btn">Tổng quan</button>
+        <button type="button" id="pill-close-btn" class="pill-btn" aria-label="Bỏ chọn thành phần">✕</button>
       </div>
+    </div>
 
-      <footer class="controls-help">
-        <span><strong>Chuột trái:</strong> Xoay (Orbit)</span>
-        <span><strong>Cuộn:</strong> Phóng to/nhỏ</span>
-        <span><strong>Chuột phải:</strong> Kéo (Pan)</span>
-        <span><strong>Click:</strong> Chọn khối</span>
-      </footer>
-    </aside>
+    <!-- Subtle Bottom Hint for Presentation -->
+    <div class="viewport-hint" aria-hidden="true">
+      Kéo trái: Orbit · Cuộn: Zoom · Kéo phải: Pan · Click khối 3D: Chọn · R: Tổng quan · P: Thông số
+    </div>
 
     <!-- Hover Tooltip -->
     <div id="hover-tooltip" class="hover-tooltip hidden" role="status"></div>

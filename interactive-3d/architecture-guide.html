@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tài liệu Kiến trúc Fedora Linux — Technical Editorial Guide</title>
+  <link rel="icon" href="./assets/brand/fedora_white-and-blue-f-white-text.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="./css/guide.css" />
+</head>
+<body data-view-mode="detailed">
+  <header class="guide-header">
+    <div class="guide-brand">
+      <img
+        src="./assets/brand/fedora_white-and-blue-f-white-text.svg"
+        alt="Logo chính thức Fedora"
+      />
+      <h1>Tài liệu Kiến trúc Fedora Linux (11 Thành phần)</h1>
+    </div>
+
+    <div class="guide-controls">
+      <div class="mode-switch" role="group" aria-label="Chế độ xem tài liệu">
+        <button type="button" class="mode-btn" data-view-mode="overview">Tổng quan</button>
+        <button type="button" class="mode-btn active" data-view-mode="detailed">Giải thích chi tiết</button>
+      </div>
+      <a href="./index.html" class="back-3d-btn">Mở mô hình 3D</a>
+    </div>
+  </header>
+
+  <div class="guide-layout">
+    <!-- Table of Contents -->
+    <aside class="toc-sidebar" aria-label="Mục lục tài liệu">
+      <div class="toc-title">Mục lục (12 Chương)</div>
+      <ul class="toc-list" id="toc-list">
+        <li>
+          <a href="#intro" class="toc-link active" data-target="intro">
+            <span class="toc-num">00</span>
+            <span>Tổng quan &amp; Sơ đồ quan hệ</span>
+          </a>
+        </li>
+      </ul>
+    </aside>
+
+    <!-- Editorial Chapters -->
+    <main class="guide-main">
+      <article class="chapter-card" id="intro">
+        <span class="chapter-kicker">Chương 0 · Bức tranh tổng thể &amp; Hướng dẫn thuyết trình</span>
+        <h2>Kiến trúc Fedora Linux — 11 Thành phần Tách biệt</h2>
+        <p class="chapter-lead">
+          Tài liệu này đi cùng ứng dụng 3D tương tác, chuẩn hóa chính xác vai trò kỹ thuật của 11 thành phần trong hệ sinh thái Fedora — từ phần cứng bên ngoài hệ điều hành, nhân Linux, dịch vụ user-space, hai mô hình triển khai riêng biệt cho tới đồ họa, media và container.
+        </p>
+
+        <!-- SVG 1: Architecture Overview -->
+        <div class="diagram-wrap">
+          <svg class="diagram-svg" viewBox="0 0 880 420" role="img" aria-label="Sơ đồ tổng quan 11 thành phần kiến trúc Fedora">
+            <defs>
+              <linearGradient id="bgGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#0f172a" />
+                <stop offset="100%" stop-color="#0b111c" />
+              </linearGradient>
+            </defs>
+            <rect x="0" y="0" width="880" height="420" rx="10" fill="url(#bgGrad)" />
+
+            <!-- SELinux Cross-layer LSM perimeter -->
+            <rect x="28" y="22" width="824" height="300" rx="12" fill="rgba(34,197,94,0.06)" stroke="#22c55e" stroke-width="2" stroke-dasharray="8 5" />
+            <text x="44" y="44" fill="#4ade80" font-size="12" font-weight="700">SELINUX — Bảo mật xuyên tầng (MAC thực thi qua Linux Security Module / LSM)</text>
+
+            <!-- Top Row: Desktop & Apps -->
+            <rect x="48" y="64" width="230" height="58" rx="8" fill="#172b4d" stroke="#51a2da" stroke-width="1.5" />
+            <text x="163" y="88" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700">GNOME (Mutter) / KDE (KWin)</text>
+            <text x="163" y="107" text-anchor="middle" fill="#93c5fd" font-size="11">Desktop Environments &amp; Compositors</text>
+
+            <rect x="305" y="64" width="245" height="58" rx="8" fill="#114643" stroke="#2dd4bf" stroke-width="1.5" />
+            <text x="427" y="88" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700">Flatpak</text>
+            <text x="427" y="107" text-anchor="middle" fill="#5eead4" font-size="11">Bubblewrap Sandbox + XDG Portals</text>
+
+            <rect x="578" y="64" width="254" height="58" rx="8" fill="#3b175e" stroke="#a855f7" stroke-width="1.5" />
+            <text x="705" y="88" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700">Podman / Toolbx</text>
+            <text x="705" y="107" text-anchor="middle" fill="#d8b4fe" font-size="11">Daemonless OCI + Container Labeling &amp; MCS</text>
+
+            <!-- Wayland -->
+            <rect x="48" y="142" width="160" height="52" rx="8" fill="#1e1b4b" stroke="#818cf8" stroke-width="1.5" />
+            <text x="128" y="165" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700">Wayland</text>
+            <text x="128" y="182" text-anchor="middle" fill="#a5b4fc" font-size="11">Display Protocol (IPC)</text>
+
+            <rect x="226" y="142" width="165" height="52" rx="8" fill="#431407" stroke="#fb923c" stroke-width="1.5" />
+            <text x="308" y="165" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700">PipeWire</text>
+            <text x="308" y="182" text-anchor="middle" fill="#fdba74" font-size="11">Xử lý &amp; định tuyến Media</text>
+
+            <rect x="415" y="142" width="198" height="52" rx="8" fill="#172554" stroke="#f59e0b" stroke-width="1.5" />
+            <text x="514" y="165" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700">DNF5 / RPM</text>
+            <text x="514" y="182" text-anchor="middle" fill="#fcd34d" font-size="11">Mô hình Truyền thống</text>
+
+            <rect x="630" y="142" width="202" height="52" rx="8" fill="#082f49" stroke="#38bdf8" stroke-width="1.5" />
+            <text x="731" y="165" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700">OSTree / rpm-ostree</text>
+            <text x="731" y="182" text-anchor="middle" fill="#7dd3fc" font-size="11">Mô hình Atomic (Bất biến)</text>
+
+            <!-- systemd -->
+            <rect x="48" y="212" width="784" height="44" rx="8" fill="#1e3a8a" stroke="#60a5fa" stroke-width="1.5" />
+            <text x="440" y="239" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700">systemd — PID 1 khởi động &amp; quản lý dịch vụ user-space (units, sockets, cgroups v2, journald)</text>
+
+            <!-- Linux Kernel -->
+            <rect x="48" y="268" width="784" height="44" rx="8" fill="#172554" stroke="#51a2da" stroke-width="1.8" />
+            <text x="440" y="295" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700">Linux Kernel (Ring 0) — Syscalls · DRM/KMS · ALSA/V4L2 · Namespaces &amp; cgroups · LSM Hooks</text>
+
+            <!-- Bootloader & Init Hand-off Note between Hardware/UEFI and Kernel -->
+            <text x="440" y="335" text-anchor="middle" fill="#94a3b8" font-size="10.5">Chuỗi khởi động: UEFI Firmware → Bootloader (shim/GRUB2 hoặc systemd-boot) → Linux Kernel → systemd (PID 1)</text>
+
+            <!-- Outside Fedora Boundary: Hardware / UEFI -->
+            <rect x="28" y="340" width="824" height="58" rx="10" fill="#111827" stroke="#64748b" stroke-width="1.8" stroke-dasharray="6 4" />
+            <text x="440" y="366" text-anchor="middle" fill="#e2e8f0" font-size="13" font-weight="700">Hardware / UEFI (Ngoài ranh giới phần mềm Fedora)</text>
+            <text x="440" y="385" text-anchor="middle" fill="#94a3b8" font-size="11">CPU · GPU · RAM · NVMe · UEFI Firmware · Secure Boot · TPM 2.0 · ACPI</text>
+          </svg>
+          <p class="diagram-caption">Hình 1: Phân tầng kỹ thuật chuẩn của 11 thành phần — tách ranh giới phần cứng ngoài Fedora, tách hai nhánh DNF5 vs OSTree và thể hiện SELinux xuyên tầng qua LSM.</p>
+        </div>
+
+        <!-- SVG 2: Key Architectural Relationships -->
+        <div class="diagram-wrap detailed-only">
+          <svg class="diagram-svg" viewBox="0 0 880 210" role="img" aria-label="Sơ đồ quan hệ giữa các thành phần Fedora">
+            <rect x="0" y="0" width="880" height="210" rx="10" fill="#0d1524" />
+            <text x="20" y="26" fill="#51a2da" font-size="12" font-weight="700">3 LUỒNG QUAN HỆ CỐT LÕI KHI TRÌNH BÀY</text>
+
+            <!-- Flow 1: Graphics & Media -->
+            <rect x="20" y="42" width="265" height="148" rx="8" fill="#131e32" stroke="rgba(129,140,248,0.4)" />
+            <text x="34" y="65" fill="#a5b4fc" font-size="12" font-weight="700">1. Đồ họa &amp; Media an toàn</text>
+            <text x="34" y="90" fill="#e2e8f0" font-size="11.5">• App / Flatpak → XDG Portal</text>
+            <text x="34" y="112" fill="#e2e8f0" font-size="11.5">• Wayland (IPC) → Mutter / KWin</text>
+            <text x="34" y="134" fill="#e2e8f0" font-size="11.5">• PipeWire → Audio / ScreenCast</text>
+            <text x="34" y="160" fill="#94a3b8" font-size="10.5">Tách riêng giao thức, compositor &amp; media.</text>
+
+            <!-- Flow 2: Deployment Models -->
+            <rect x="307" y="42" width="265" height="148" rx="8" fill="#131e32" stroke="rgba(56,189,248,0.4)" />
+            <text x="321" y="65" fill="#7dd3fc" font-size="12" font-weight="700">2. Hai mô hình triển khai</text>
+            <text x="321" y="90" fill="#fcd34d" font-size="11.5">• Workstation/Server: DNF5 / RPM</text>
+            <text x="321" y="112" fill="#7dd3fc" font-size="11.5">• Atomic/CoreOS: OSTree / rpm-ostree</text>
+            <text x="321" y="134" fill="#e2e8f0" font-size="11.5">• Dev trên Atomic: Podman / Toolbx</text>
+            <text x="321" y="160" fill="#94a3b8" font-size="10.5">Không gộp DNF5 và OSTree làm một lớp.</text>
+
+            <!-- Flow 3: Security & Isolation -->
+            <rect x="594" y="42" width="266" height="148" rx="8" fill="#131e32" stroke="rgba(74,222,128,0.4)" />
+            <text x="608" y="65" fill="#4ade80" font-size="12" font-weight="700">3. Bảo mật &amp; Cô lập</text>
+            <text x="608" y="90" fill="#e2e8f0" font-size="11.5">• SELinux Enforcing qua LSM hooks</text>
+            <text x="608" y="112" fill="#e2e8f0" font-size="11.5">• Podman: Container Labeling + MCS</text>
+            <text x="608" y="134" fill="#e2e8f0" font-size="11.5">• Flatpak: Bubblewrap + XDG Portal</text>
+            <text x="608" y="160" fill="#94a3b8" font-size="10.5">Kiểm soát truy cập từ nhân tới app.</text>
+          </svg>
+          <p class="diagram-caption">Hình 2: Ba mạch quan hệ trọng tâm giúp kết nối mô hình 3D với thực tế vận hành của Fedora.</p>
+        </div>
+
+        <div class="metaphor-box">
+          <strong>Nguyên tắc phân biệt Kiến trúc thực tế và Ẩn dụ 3D</strong>
+          <p>
+            Trong ứng dụng 3D, các cụm được xếp theo không gian và nối bằng tia dẫn để dễ quan sát bằng mắt khi xoay và tách lớp (Exploded View). Trong hệ điều hành thật: (1) Hardware/UEFI nằm ngoài Fedora; (2) SELinux chạy qua LSM hooks trong nhân Linux chứ không phải khung lồng tách rời; (3) một hệ thống thực tế dùng DNF5/RPM hoặc OSTree/rpm-ostree, và chạy GNOME/Mutter hoặc KDE/KWin tùy Edition/Spin.
+          </p>
+        </div>
+
+        <div class="presenter-note">
+          <strong>Trình tự 4 bước gợi ý cho người thuyết trình trước lớp</strong>
+          <ol class="step-list">
+            <li class="step-card"><span>Bước 1 · Nền tảng, Boot &amp; Nhân</span><br/>Mở góc nhìn tổng quan, phân biệt Hardware/UEFI ngoài Fedora, bootloader (shim/GRUB2 hoặc systemd-boot) nạp Linux Kernel, và systemd PID 1 ở user-space.</li>
+            <li class="step-card"><span>Bước 2 · Hai nhánh triển khai</span><br/>Chuyển preset "DNF5 vs OSTree" + bật Exploded View để so sánh Fedora truyền thống và Fedora Atomic.</li>
+            <li class="step-card"><span>Bước 3 · Bảo mật xuyên tầng</span><br/>Chọn SELinux và chuyển preset "Kernel &amp; LSM" để minh họa kiểm soát truy cập bắt buộc từ Kernel tới Container.</li>
+            <li class="step-card"><span>Bước 4 · Đồ họa, Media &amp; Sandbox</span><br/>Chuyển sang "Wayland &amp; Media" và "Podman &amp; Flatpak" để giải thích cách tách biệt desktop, âm thanh và ứng dụng.</li>
+          </ol>
+        </div>
+
+        <nav class="chapter-nav" aria-label="Điều hướng chương mở đầu">
+          <span class="nav-btn disabled">← Chương trước</span>
+          <a href="#hardware-uefi" class="nav-btn">Chương 1: Hardware / UEFI →</a>
+        </nav>
+      </article>
+
+      <div id="chapters-container"></div>
+    </main>
+  </div>
+
+  <script type="module" src="./js/guide.js"></script>
+</body>
+</html>

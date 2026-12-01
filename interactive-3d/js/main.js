@@ -35,6 +35,50 @@ function startCameraTransition(positionArr, targetArr) {
   camTransition = { active: true };
 }
 
+function moveCameraToPreset(key) {
+  const preset = CAMERA_PRESETS[key];
+  if (!preset) return;
+  const e = targetExplode;
+  const pos = [...preset.position];
+  const tgt = [...preset.target];
+  if (e > 0) {
+    if (key === 'overview') {
+      tgt[1] += 1.05 * e;
+      pos[0] += 4.6 * e;
+      pos[1] += 2.8 * e;
+      pos[2] += 5.2 * e;
+    } else if (key === 'kernel') {
+      pos[1] -= 0.55 * e;
+      pos[2] -= 1.0 * e;
+      tgt[1] -= 0.55 * e;
+    } else if (key === 'deploy') {
+      pos[1] += 0.9 * e;
+      pos[2] += 4.6 * e;
+      tgt[1] += 0.8 * e;
+      tgt[2] += 0.3 * e;
+    } else if (key === 'desktop') {
+      pos[0] -= 0.65 * e;
+      pos[1] += 2.3 * e;
+      pos[2] += 1.8 * e;
+      tgt[0] -= 0.65 * e;
+      tgt[1] += 2.3 * e;
+      tgt[2] += 0.15 * e;
+    } else if (key === 'containers') {
+      pos[0] += 1.35 * e;
+      pos[1] += 2.8 * e;
+      pos[2] += 2.0 * e;
+      tgt[0] += 1.35 * e;
+      tgt[1] += 2.8 * e;
+      tgt[2] += 0.95 * e;
+    } else if (key === 'side') {
+      pos[0] += 3.2 * e;
+      pos[1] += 0.9 * e;
+      tgt[1] += 0.9 * e;
+    }
+  }
+  startCameraTransition(pos, tgt);
+}
+
 sceneCtx.controls.addEventListener('start', () => {
   camTransition = null;
   inspector.hideTooltip(true);
@@ -65,71 +109,59 @@ const inspector = createInspectorController({
     targetExplode = val;
   },
   onPresetSelect(key) {
-    const preset = CAMERA_PRESETS[key];
-    if (!preset) return;
-    const e = targetExplode;
-    const pos = [...preset.position];
-    const tgt = [...preset.target];
-    if (e > 0) {
-      if (key === 'overview') {
-        tgt[1] += 0.75 * e;
-        pos[0] += 3.6 * e;
-        pos[1] += 2.5 * e;
-        pos[2] += 4.0 * e;
-      } else if (key === 'kernel') {
-        pos[1] -= 0.55 * e;
-        pos[2] -= 1.2 * e;
-        tgt[1] -= 0.55 * e;
-      } else if (key === 'deploy') {
-        // Pull camera back proportionally so DNF5 (-5.5) and OSTree (+5.5) fit well inside center HUD gap
-        pos[1] += 1.0 * e;
-        pos[2] += 6.2 * e;
-        tgt[1] += 0.8 * e;
-        tgt[2] += 0.3 * e;
-      } else if (key === 'desktop') {
-        pos[0] -= 0.65 * e;
-        pos[1] += 2.3 * e;
-        pos[2] += 2.0 * e;
-        tgt[0] -= 0.65 * e;
-        tgt[1] += 2.3 * e;
-        tgt[2] += 0.15 * e;
-      } else if (key === 'containers') {
-        pos[0] += 1.35 * e;
-        pos[1] += 2.8 * e;
-        pos[2] += 2.4 * e;
-        tgt[0] += 1.35 * e;
-        tgt[1] += 2.8 * e;
-        tgt[2] += 0.95 * e;
-      } else if (key === 'side') {
-        pos[0] += 3.6 * e;
-        pos[1] += 0.9 * e;
-        tgt[1] += 0.9 * e;
-      }
-    }
-    startCameraTransition(pos, tgt);
+    moveCameraToPreset(key);
   },
   onToggleFlow(enabled) {
     flowEnabled = enabled;
   },
   onToggleLinks(enabled) {
     model.setLinksVisible(enabled);
+  },
+  onResetOverview() {
+    moveCameraToPreset('overview');
+    inspector.setPresetActive('overview');
   }
 });
 
 window.addEventListener('resize', () => sceneCtx.handleResize());
 
-// Keyboard shortcuts: Esc clears selection, R resets overview
+// Non-conflicting keyboard shortcuts:
+// Esc: close unpinned sidebar or clear selection
+// R: reset to Overview camera
+// P: toggle Performance HUD
+// M: toggle Left Sidebar
 window.addEventListener('keydown', (e) => {
+  const isTextControl =
+    e.target &&
+    (e.target.tagName === 'TEXTAREA' ||
+      e.target.tagName === 'SELECT' ||
+      (e.target.tagName === 'INPUT' && !['range', 'checkbox'].includes(e.target.type)));
+  if (isTextControl) return;
   if (e.key === 'Escape') {
     inspector.hideTooltip();
-    inspector.selectComponent(null, false);
+    if (inspector.isSidebarOpen() && !inspector.isSidebarPinned()) {
+      inspector.setSidebarOpen(false, { restoreFocus: true });
+    } else {
+      inspector.selectComponent(null, false);
+    }
   } else if (e.key === 'r' || e.key === 'R') {
     inspector.hideTooltip();
-    document.querySelector('[data-preset="overview"]')?.click();
+    moveCameraToPreset('overview');
+    inspector.setPresetActive('overview');
+  } else if (e.key === 'p' || e.key === 'P') {
+    inspector.togglePerfHud();
+  } else if (e.key === 'm' || e.key === 'M') {
+    inspector.hideTooltip();
+    if (!inspector.isSidebarPinned()) {
+      const nextOpen = !inspector.isSidebarOpen();
+      inspector.setSidebarOpen(nextOpen, { restoreFocus: !nextOpen });
+    } else {
+      inspector.setSidebarOpen(true);
+    }
   }
 });
 
-// Performance monitoring & animation loop
+// Performance monitoring & animation loop (runs continuously even when HUD is hidden)
 let lastTime = performance.now();
 let accumTime = 0;
 let frameCount = 0;
@@ -188,7 +220,6 @@ function animate(now) {
   sceneCtx.controls.update();
   sceneCtx.renderer.render(sceneCtx.scene, sceneCtx.camera);
 
-  // Instantaneous FPS tracking for min-FPS capture
   if (dtMs > 0) {
     const instFps = 1000 / dtMs;
     if (instFps < minFpsWindow) {
@@ -208,7 +239,6 @@ function animate(now) {
     statTris.textContent = sceneCtx.renderer.info.render.triangles.toLocaleString('en-US');
     accumTime = 0;
     frameCount = 0;
-    // Periodically decay minFpsWindow every ~4s? Keep session min per quality switch; expose debug hook
   }
 }
 
@@ -245,7 +275,6 @@ window.__FEDORA_3D_DEBUG__ = {
     const avgMs = sum / n;
     const p95Ms = sorted[Math.min(n - 1, Math.floor(n * 0.95))];
     const maxMs = sorted[n - 1];
-    // 1% low FPS corresponds to the 99th percentile worst frame time
     const p99Ms = sorted[Math.min(n - 1, Math.floor(n * 0.99))];
     return {
       sampleCount: n,

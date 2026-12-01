@@ -32,21 +32,44 @@ function createChamferedBoardGeometry(width, height, depth, radius = 0.25, bevel
   return geom;
 }
 
-function makeStandardMat(color, opts = {}) {
+/**
+ * Thư viện vật liệu có chủ đích: brushed metal, dark ceramic, matte polymer,
+ * technical plastic, translucent glass và emissive trace tiết chế.
+ */
+function createMaterialPreset(kind, color, overrides = {}) {
+  const presets = {
+    brushedMetal: { roughness: 0.24, metalness: 0.88, envMapIntensity: 1.15 },
+    anodizedAlloy: { roughness: 0.34, metalness: 0.72, envMapIntensity: 0.95 },
+    darkCeramic: { roughness: 0.56, metalness: 0.14, envMapIntensity: 0.65 },
+    mattePolymer: { roughness: 0.76, metalness: 0.06, envMapIntensity: 0.45 },
+    technicalPlastic: { roughness: 0.4, metalness: 0.18, envMapIntensity: 0.75 },
+    translucentGlass: {
+      roughness: 0.14,
+      metalness: 0.08,
+      transparent: true,
+      opacity: 0.26,
+      envMapIntensity: 1.2,
+      depthWrite: false
+    },
+    emissiveTrace: { roughness: 0.28, metalness: 0.45, envMapIntensity: 0.9 }
+  };
+  const base = presets[kind] || presets.technicalPlastic;
   return new THREE.MeshStandardMaterial({
     color,
-    roughness: opts.roughness ?? 0.42,
-    metalness: opts.metalness ?? 0.35,
-    emissive: opts.emissive ?? '#000000',
-    emissiveIntensity: opts.emissiveIntensity ?? 0,
-    transparent: opts.transparent ?? false,
-    opacity: opts.opacity ?? 1,
-    side: opts.side ?? THREE.FrontSide
+    roughness: overrides.roughness ?? base.roughness,
+    metalness: overrides.metalness ?? base.metalness,
+    envMapIntensity: overrides.envMapIntensity ?? base.envMapIntensity,
+    emissive: overrides.emissive ?? '#000000',
+    emissiveIntensity: overrides.emissiveIntensity ?? 0,
+    transparent: overrides.transparent ?? base.transparent ?? false,
+    opacity: overrides.opacity ?? base.opacity ?? 1,
+    depthWrite: overrides.depthWrite ?? base.depthWrite ?? true,
+    side: overrides.side ?? THREE.FrontSide
   });
 }
 
 /**
- * Xây dựng 11 cụm hình học 3D riêng biệt đại diện đúng vai trò kỹ thuật của từng thành phần Fedora.
+ * Xây dựng mô hình 3D kiến trúc Fedora chuẩn kỹ thuật gồm 11 cụm tách biệt.
  */
 export function buildFedoraArchitectureModel(scene) {
   const rootGroup = new THREE.Group();
@@ -57,6 +80,13 @@ export function buildFedoraArchitectureModel(scene) {
   const secondaryDetailObjects = [];
   const animatedParts = [];
 
+  // Build adjacency map for highlighting connected architectural peers
+  const neighborMap = new Map(FEDORA_COMPONENTS.map((c) => [c.id, new Set()]));
+  for (const [a, b] of COMPONENT_CONNECTIONS) {
+    neighborMap.get(a)?.add(b);
+    neighborMap.get(b)?.add(a);
+  }
+
   function registerComponentGroup(def, group) {
     group.position.set(...def.basePosition);
     group.userData.componentId = def.id;
@@ -66,10 +96,13 @@ export function buildFedoraArchitectureModel(scene) {
         child.castShadow = !child.material?.transparent;
         child.receiveShadow = true;
         child.userData.componentId = def.id;
-        child.userData.baseEmissive = child.material.emissive
-          ? child.material.emissive.clone()
-          : new THREE.Color(0x000000);
-        child.userData.baseEmissiveIntensity = child.material.emissiveIntensity ?? 0;
+        if (child.material && !child.userData.materialCloned) {
+          child.userData.baseColor = child.material.color.clone();
+          child.userData.baseEmissive = child.material.emissive
+            ? child.material.emissive.clone()
+            : new THREE.Color(0x000000);
+          child.userData.baseEmissiveIntensity = child.material.emissiveIntensity ?? 0;
+        }
         pickableMeshes.push(child);
       }
       if (child.userData.isSecondaryDetail) {
@@ -91,65 +124,97 @@ export function buildFedoraArchitectureModel(scene) {
 
     switch (def.id) {
       case 'hardware-uefi': {
-        // Nền tảng bên ngoài Fedora: bo mạch vát cạnh + socket CPU + chip UEFI/TPM + viền phân tách
-        const board = new THREE.Mesh(
-          createChamferedBoardGeometry(7.2, 4.6, 0.22, 0.45, 0.05),
-          makeStandardMat('#1e293b', { roughness: 0.65, metalness: 0.45 })
+        // 1. Hardware / UEFI (ngoài ranh giới Fedora)
+        const basePlate = new THREE.Mesh(
+          createChamferedBoardGeometry(7.3, 4.7, 0.22, 0.42, 0.05),
+          createMaterialPreset('darkCeramic', '#141c2b')
         );
-        group.add(board);
+        group.add(basePlate);
 
-        // CPU SoC socket
-        const socketBase = new THREE.Mesh(
-          createChamferedBoardGeometry(1.75, 1.75, 0.16, 0.12, 0.03),
-          makeStandardMat('#334155', { roughness: 0.35, metalness: 0.7 })
+        // Recessed brushed-metal chassis trim
+        const topDeck = new THREE.Mesh(
+          createChamferedBoardGeometry(6.75, 4.15, 0.06, 0.32, 0.02),
+          createMaterialPreset('mattePolymer', '#1d2739')
         );
-        socketBase.position.set(0, 0.2, 0);
-        group.add(socketBase);
+        topDeck.position.y = 0.14;
+        group.add(topDeck);
 
-        const die = new THREE.Mesh(
-          createChamferedBoardGeometry(0.95, 0.95, 0.08, 0.08, 0.02),
-          makeStandardMat('#64748b', { roughness: 0.2, metalness: 0.85, emissive: '#1e3a5f', emissiveIntensity: 0.35 })
+        // CPU retention socket + nickel-plated IHS heat spreader
+        const socketFrame = new THREE.Mesh(
+          createChamferedBoardGeometry(1.9, 1.9, 0.14, 0.12, 0.03),
+          createMaterialPreset('anodizedAlloy', '#334155')
         );
-        die.position.set(0, 0.31, 0);
-        group.add(die);
+        socketFrame.position.set(-0.2, 0.23, 0);
+        group.add(socketFrame);
 
-        // UEFI / TPM firmware chip
-        const uefiChip = new THREE.Mesh(
-          createChamferedBoardGeometry(0.9, 0.65, 0.12, 0.06, 0.02),
-          makeStandardMat('#0f172a', { roughness: 0.3, metalness: 0.6, emissive: '#d97706', emissiveIntensity: 0.25 })
+        const ihsDie = new THREE.Mesh(
+          createChamferedBoardGeometry(1.12, 1.12, 0.1, 0.08, 0.025),
+          createMaterialPreset('brushedMetal', '#94a3b8', { emissive: '#1e3a5f', emissiveIntensity: 0.22 })
         );
-        uefiChip.position.set(-2.1, 0.18, 0.85);
-        group.add(uefiChip);
+        ihsDie.position.set(-0.2, 0.35, 0);
+        group.add(ihsDie);
 
-        // DIMM / NVMe slots
-        const slotMat = makeStandardMat('#475569', { roughness: 0.4, metalness: 0.6 });
+        // Instanced heatsink fin array beside CPU socket (1 draw call)
+        const finGeo = new THREE.BoxGeometry(0.05, 0.34, 1.45);
+        const finMat = createMaterialPreset('brushedMetal', '#64748b');
+        const finInst = new THREE.InstancedMesh(finGeo, finMat, 9);
+        const m4 = new THREE.Matrix4();
+        for (let i = 0; i < 9; i++) {
+          m4.makeTranslation(-2.35 + i * 0.11, 0.36, -0.8);
+          finInst.setMatrixAt(i, m4);
+        }
+        finInst.userData.isSecondaryDetail = true;
+        group.add(finInst);
+
+        // UEFI / TPM shielded silicon module + gold contact pins
+        const uefiShield = new THREE.Mesh(
+          createChamferedBoardGeometry(0.95, 0.7, 0.14, 0.06, 0.02),
+          createMaterialPreset('anodizedAlloy', '#1e293b', { emissive: '#d97706', emissiveIntensity: 0.24 })
+        );
+        uefiShield.position.set(-2.15, 0.24, 1.05);
+        group.add(uefiShield);
+
+        const uefiCap = new THREE.Mesh(
+          createChamferedBoardGeometry(0.62, 0.42, 0.04, 0.04, 0.01),
+          createMaterialPreset('brushedMetal', '#d97706', { emissive: '#b45309', emissiveIntensity: 0.18 })
+        );
+        uefiCap.position.set(-2.15, 0.33, 1.05);
+        group.add(uefiCap);
+
+        // Twin DIMM & NVMe modules with metallic latches
+        const dimmMat = createMaterialPreset('technicalPlastic', '#273549');
+        const contactMat = createMaterialPreset('brushedMetal', '#eab308');
         for (let i = 0; i < 2; i++) {
-          const dimm = new THREE.Mesh(createChamferedBoardGeometry(1.6, 0.18, 0.24, 0.03, 0.01), slotMat);
-          dimm.position.set(2.05, 0.24, -0.55 + i * 0.45);
+          const dimm = new THREE.Mesh(createChamferedBoardGeometry(1.75, 0.16, 0.26, 0.03, 0.012), dimmMat);
+          dimm.position.set(2.0, 0.29, -0.58 + i * 0.48);
           group.add(dimm);
+
+          const goldStripe = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.04, 0.06), contactMat);
+          goldStripe.position.set(2.0, 0.43, -0.58 + i * 0.48);
+          goldStripe.userData.isSecondaryDetail = true;
+          group.add(goldStripe);
         }
 
-        // Corner standoffs (secondary detail)
-        const standoffGeo = new THREE.CylinderGeometry(0.14, 0.14, 0.32, 12);
-        const standoffMat = makeStandardMat('#94a3b8', { roughness: 0.25, metalness: 0.85 });
-        for (const [sx, sz] of [[-3.1, -1.85], [3.1, -1.85], [-3.1, 1.85], [3.1, 1.85]]) {
+        // Corner precision standoffs
+        const standoffGeo = new THREE.CylinderGeometry(0.14, 0.16, 0.32, 12);
+        const standoffMat = createMaterialPreset('brushedMetal', '#cbd5e1');
+        for (const [sx, sz] of [[-3.15, -1.88], [3.15, -1.88], [-3.15, 1.88], [3.15, 1.88]]) {
           const s = new THREE.Mesh(standoffGeo, standoffMat);
-          s.position.set(sx, 0.18, sz);
+          s.position.set(sx, 0.2, sz);
           s.userData.isSecondaryDetail = true;
           group.add(s);
         }
 
-        // Dashed boundary frame marking "Outside Fedora"
+        // Dashed boundary marking Hardware/UEFI outside Fedora boundary
         const pts = [
-          new THREE.Vector3(-4.0, 0.02, -2.65),
-          new THREE.Vector3(4.0, 0.02, -2.65),
-          new THREE.Vector3(4.0, 0.02, 2.65),
-          new THREE.Vector3(-4.0, 0.02, 2.65),
-          new THREE.Vector3(-4.0, 0.02, -2.65)
+          new THREE.Vector3(-4.05, 0.02, -2.7),
+          new THREE.Vector3(4.05, 0.02, -2.7),
+          new THREE.Vector3(4.05, 0.02, 2.7),
+          new THREE.Vector3(-4.05, 0.02, 2.7),
+          new THREE.Vector3(-4.05, 0.02, -2.7)
         ];
-        const boundaryGeo = new THREE.BufferGeometry().setFromPoints(pts);
         const boundaryLine = new THREE.Line(
-          boundaryGeo,
+          new THREE.BufferGeometry().setFromPoints(pts),
           new THREE.LineDashedMaterial({ color: '#94a3b8', dashSize: 0.3, gapSize: 0.18 })
         );
         boundaryLine.computeLineDistances();
@@ -159,305 +224,399 @@ export function buildFedoraArchitectureModel(scene) {
       }
 
       case 'linux-kernel': {
-        // Lõi nhân Linux đa lớp: tâm điều khiển + vòng syscall + 6 cổng bus tỏa ra
-        const coreSphere = new THREE.Mesh(
-          new THREE.IcosahedronGeometry(0.68, 1),
-          makeStandardMat('#294172', { roughness: 0.25, metalness: 0.75, emissive: '#51a2da', emissiveIntensity: 0.42 })
+        // 2. Linux Kernel: Lathe stepped Ring-0 manifold + faceted nucleus + 6 bus ports
+        const nucleus = new THREE.Mesh(
+          new THREE.IcosahedronGeometry(0.62, 1),
+          createMaterialPreset('brushedMetal', '#3b82f6', { emissive: '#51a2da', emissiveIntensity: 0.36 })
         );
-        group.add(coreSphere);
+        group.add(nucleus);
 
-        const outerRing = new THREE.Mesh(
-          new THREE.TorusGeometry(1.18, 0.14, 14, 36),
-          makeStandardMat('#3b6cb7', { roughness: 0.3, metalness: 0.65, emissive: '#1d4ed8', emissiveIntensity: 0.2 })
+        // Stepped machined lathe ring around nucleus
+        const lathePts = [
+          new THREE.Vector2(0.95, -0.18),
+          new THREE.Vector2(1.26, -0.18),
+          new THREE.Vector2(1.34, -0.09),
+          new THREE.Vector2(1.34, 0.09),
+          new THREE.Vector2(1.26, 0.18),
+          new THREE.Vector2(0.95, 0.18),
+          new THREE.Vector2(0.9, 0.09),
+          new THREE.Vector2(0.9, -0.09),
+          new THREE.Vector2(0.95, -0.18)
+        ];
+        const ringManifold = new THREE.Mesh(
+          new THREE.LatheGeometry(lathePts, 28),
+          createMaterialPreset('anodizedAlloy', '#294172', { emissive: '#1e3a8a', emissiveIntensity: 0.16 })
         );
-        outerRing.rotation.x = Math.PI / 2;
-        group.add(outerRing);
+        group.add(ringManifold);
 
-        const innerGimbal = new THREE.Mesh(
-          new THREE.TorusGeometry(0.9, 0.06, 10, 30),
-          makeStandardMat('#51a2da', { roughness: 0.25, metalness: 0.8, emissive: '#51a2da', emissiveIntensity: 0.45 })
+        // Counter-rotating precision telemetry rings
+        const gimbalA = new THREE.Mesh(
+          new THREE.TorusGeometry(0.84, 0.042, 10, 32),
+          createMaterialPreset('brushedMetal', '#7dd3fc', { emissive: '#38bdf8', emissiveIntensity: 0.35 })
         );
-        innerGimbal.rotation.x = Math.PI / 3;
-        group.add(innerGimbal);
-        animatedParts.push({ mesh: innerGimbal, type: 'spinY', speed: 0.45 });
+        gimbalA.rotation.x = Math.PI / 3;
+        group.add(gimbalA);
+        animatedParts.push({ mesh: gimbalA, type: 'spinY', speed: 0.4 });
 
-        // 6 radial syscall / driver bus flanges
-        const flangeGeo = new THREE.CylinderGeometry(0.14, 0.2, 0.55, 8);
-        const flangeMat = makeStandardMat('#1e3a8a', { roughness: 0.35, metalness: 0.65 });
+        const gimbalB = new THREE.Mesh(
+          new THREE.TorusGeometry(0.76, 0.03, 8, 28),
+          createMaterialPreset('brushedMetal', '#94a3b8')
+        );
+        gimbalB.rotation.z = Math.PI / 4;
+        gimbalB.userData.isSecondaryDetail = true;
+        group.add(gimbalB);
+        animatedParts.push({ mesh: gimbalB, type: 'spinX', speed: -0.32 });
+
+        // 6 radial syscall / driver / DRM / LSM bus flanges with instanced metallic collars
+        const flangeGeo = new THREE.CylinderGeometry(0.14, 0.21, 0.48, 8);
+        const flangeMat = createMaterialPreset('darkCeramic', '#1e3a8a');
+        const collarGeo = new THREE.TorusGeometry(0.16, 0.03, 8, 14);
+        const collarMat = createMaterialPreset('brushedMetal', '#51a2da', { emissive: '#38bdf8', emissiveIntensity: 0.28 });
+        const collarInst = new THREE.InstancedMesh(collarGeo, collarMat, 6);
+        const _mCollar = new THREE.Matrix4();
+        const _qCollar = new THREE.Quaternion();
+        const _eCollar = new THREE.Euler();
+        const _pCollar = new THREE.Vector3();
+        const _sOne = new THREE.Vector3(1, 1, 1);
+
         for (let i = 0; i < 6; i++) {
           const angle = (i / 6) * Math.PI * 2;
+          const fx = Math.cos(angle) * 1.48;
+          const fz = Math.sin(angle) * 1.48;
           const flange = new THREE.Mesh(flangeGeo, flangeMat);
-          flange.position.set(Math.cos(angle) * 1.4, 0, Math.sin(angle) * 1.4);
+          flange.position.set(fx, 0, fz);
           flange.rotation.z = Math.PI / 2;
           flange.rotation.y = -angle;
           group.add(flange);
+
+          _pCollar.set(Math.cos(angle) * 1.68, 0, Math.sin(angle) * 1.68);
+          _eCollar.set(0, angle + Math.PI / 2, 0);
+          _qCollar.setFromEuler(_eCollar);
+          _mCollar.compose(_pCollar, _qCollar, _sOne);
+          collarInst.setMatrixAt(i, _mCollar);
         }
+        collarInst.userData.isSecondaryDetail = true;
+        group.add(collarInst);
         break;
       }
 
       case 'systemd': {
-        // Bộ điều phối PID 1 & dịch vụ user-space: vòng manifold 8 cạnh + 8 unit pod vệ tinh
-        const hub = new THREE.Mesh(
-          new THREE.CylinderGeometry(1.25, 1.38, 0.36, 8),
-          makeStandardMat('#1e40af', { roughness: 0.35, metalness: 0.55 })
+        // 3. systemd: Octagonal stepped PID 1 chassis + 8 service unit cartridges + cgroups ring
+        const chassis = new THREE.Mesh(
+          new THREE.CylinderGeometry(1.22, 1.38, 0.34, 8),
+          createMaterialPreset('darkCeramic', '#172554')
         );
-        group.add(hub);
+        group.add(chassis);
 
-        const ring = new THREE.Mesh(
-          new THREE.TorusGeometry(1.48, 0.09, 10, 24),
-          makeStandardMat('#60a5fa', { roughness: 0.25, metalness: 0.7, emissive: '#3b82f6', emissiveIntensity: 0.35 })
+        const topBezel = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.95, 1.08, 0.1, 8),
+          createMaterialPreset('anodizedAlloy', '#2563eb', { emissive: '#1d4ed8', emissiveIntensity: 0.2 })
         );
-        ring.rotation.x = Math.PI / 2;
-        group.add(ring);
+        topBezel.position.y = 0.2;
+        group.add(topBezel);
 
-        const unitGeo = new THREE.CylinderGeometry(0.18, 0.18, 0.28, 6);
-        const unitMat = makeStandardMat('#93c5fd', { roughness: 0.3, metalness: 0.5, emissive: '#2563eb', emissiveIntensity: 0.3 });
+        const cgroupRing = new THREE.Mesh(
+          new THREE.TorusGeometry(1.42, 0.065, 10, 28),
+          createMaterialPreset('brushedMetal', '#60a5fa', { emissive: '#3b82f6', emissiveIntensity: 0.3 })
+        );
+        cgroupRing.rotation.x = Math.PI / 2;
+        group.add(cgroupRing);
+
+        const podGeo = createChamferedBoardGeometry(0.34, 0.38, 0.22, 0.06, 0.02);
+        const podMat = createMaterialPreset('technicalPlastic', '#3b82f6');
+        const ledGeo = new THREE.CylinderGeometry(0.06, 0.06, 0.05, 8);
+        const ledMat = createMaterialPreset('emissiveTrace', '#93c5fd', { emissive: '#60a5fa', emissiveIntensity: 0.55 });
+        const ledInst = new THREE.InstancedMesh(ledGeo, ledMat, 8);
+        const _mLed = new THREE.Matrix4();
         for (let i = 0; i < 8; i++) {
           const angle = (i / 8) * Math.PI * 2;
-          const unit = new THREE.Mesh(unitGeo, unitMat);
-          unit.position.set(Math.cos(angle) * 1.65, 0.08, Math.sin(angle) * 1.65);
-          group.add(unit);
+          const px = Math.cos(angle) * 1.62;
+          const pz = Math.sin(angle) * 1.62;
+          const unitPod = new THREE.Mesh(podGeo, podMat);
+          unitPod.position.set(px, 0.04, pz);
+          unitPod.rotation.y = -angle;
+          group.add(unitPod);
+
+          _mLed.makeTranslation(px, 0.18, pz);
+          ledInst.setMatrixAt(i, _mLed);
         }
+        ledInst.userData.isSecondaryDetail = true;
+        group.add(ledInst);
         break;
       }
 
       case 'dnf5-rpm': {
-        // Nhánh truyền thống: thanh ray lắp ghép + 4 module gói RPM + khối giải phụ thuộc DNF5
-        const rail = new THREE.Mesh(
-          createChamferedBoardGeometry(2.3, 1.3, 0.16, 0.15, 0.03),
-          makeStandardMat('#1e3a8a', { roughness: 0.45, metalness: 0.5 })
+        // 4. DNF5 / RPM (Traditional mutable deployment bay)
+        const baseRail = new THREE.Mesh(
+          createChamferedBoardGeometry(2.45, 1.38, 0.16, 0.16, 0.03),
+          createMaterialPreset('darkCeramic', '#172554')
         );
-        rail.position.set(0, -0.22, 0);
-        group.add(rail);
+        baseRail.position.y = -0.24;
+        group.add(baseRail);
 
-        const pkgGeo = createChamferedBoardGeometry(0.55, 0.75, 0.52, 0.08, 0.025);
-        for (let i = 0; i < 3; i++) {
-          const pkg = new THREE.Mesh(
-            pkgGeo,
-            makeStandardMat('#2563eb', { roughness: 0.35, metalness: 0.45, emissive: '#1d4ed8', emissiveIntensity: 0.18 })
-          );
-          pkg.position.set(-0.68 + i * 0.68, 0.14, 0.12);
-          group.add(pkg);
-
-          const latch = new THREE.Mesh(
-            new THREE.BoxGeometry(0.32, 0.1, 0.14),
-            makeStandardMat('#f59e0b', { roughness: 0.3, metalness: 0.6, emissive: '#d97706', emissiveIntensity: 0.3 })
-          );
-          latch.position.set(-0.68 + i * 0.68, 0.44, 0.34);
-          latch.userData.isSecondaryDetail = true;
-          group.add(latch);
+        const sideRailMat = createMaterialPreset('brushedMetal', '#94a3b8');
+        for (const rz of [-0.58, 0.58]) {
+          const guide = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.08, 0.07), sideRailMat);
+          guide.position.set(0, -0.1, rz);
+          guide.userData.isSecondaryDetail = true;
+          group.add(guide);
         }
 
+        const rpmBodyGeo = createChamferedBoardGeometry(0.56, 0.82, 0.54, 0.08, 0.025);
+        const rpmMat = createMaterialPreset('technicalPlastic', '#2563eb', { emissive: '#1d4ed8', emissiveIntensity: 0.14 });
+        const latchMat = createMaterialPreset('anodizedAlloy', '#f59e0b', { emissive: '#d97706', emissiveIntensity: 0.25 });
+        const spineMat = createMaterialPreset('brushedMetal', '#cbd5e1');
+
+        for (let i = 0; i < 3; i++) {
+          const cx = -0.72 + i * 0.72;
+          const cartridge = new THREE.Mesh(rpmBodyGeo, rpmMat);
+          cartridge.position.set(cx, 0.16, 0.1);
+          group.add(cartridge);
+
+          const latch = new THREE.Mesh(createChamferedBoardGeometry(0.34, 0.14, 0.08, 0.02, 0.01), latchMat);
+          latch.position.set(cx, 0.46, 0.34);
+          group.add(latch);
+
+          const pinBar = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.34, 0.06), spineMat);
+          pinBar.position.set(cx, 0.14, -0.34);
+          pinBar.userData.isSecondaryDetail = true;
+          group.add(pinBar);
+        }
+
+        // libdnf5 dependency solver core
         const solverPrism = new THREE.Mesh(
-          new THREE.OctahedronGeometry(0.34, 0),
-          makeStandardMat('#fbbf24', { roughness: 0.22, metalness: 0.75, emissive: '#f59e0b', emissiveIntensity: 0.35 })
+          new THREE.OctahedronGeometry(0.32, 0),
+          createMaterialPreset('brushedMetal', '#fbbf24', { emissive: '#f59e0b', emissiveIntensity: 0.35 })
         );
-        solverPrism.position.set(0, 0.38, -0.42);
+        solverPrism.position.set(0, 0.42, -0.45);
         group.add(solverPrism);
-        animatedParts.push({ mesh: solverPrism, type: 'bob', baseY: 0.38, amp: 0.06, speed: 1.8 });
+        animatedParts.push({ mesh: solverPrism, type: 'bob', baseY: 0.42, amp: 0.055, speed: 1.7 });
         break;
       }
 
       case 'ostree-rpm-ostree': {
-        // Nhánh Atomic: cột commit dọc kiểu cây Git + 3 lát cắt ảnh bất biến xếp lớp
+        // 5. OSTree / rpm-ostree (Atomic immutable Git-like deployment tree)
         const spine = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.14, 0.18, 1.5, 10),
-          makeStandardMat('#0369a1', { roughness: 0.3, metalness: 0.75 })
+          new THREE.CylinderGeometry(0.13, 0.16, 1.56, 12),
+          createMaterialPreset('brushedMetal', '#94a3b8')
         );
-        spine.position.set(-0.7, 0.2, 0);
+        spine.position.set(-0.78, 0.2, 0);
         group.add(spine);
 
-        const slabGeo = createChamferedBoardGeometry(1.75, 1.15, 0.14, 0.18, 0.03);
-        const slabConfigs = [
-          { y: -0.22, color: '#0c4a6e', emissive: '#0284c7', intensity: 0.15 },
-          { y: 0.2, color: '#0284c7', emissive: '#38bdf8', intensity: 0.3 },
-          { y: 0.62, color: '#38bdf8', emissive: '#7dd3fc', intensity: 0.45 }
+        const collarGeo = new THREE.CylinderGeometry(0.2, 0.2, 0.1, 12);
+        const collarMat = createMaterialPreset('anodizedAlloy', '#0284c7');
+        const slabGeo = createChamferedBoardGeometry(1.78, 1.18, 0.14, 0.18, 0.03);
+        const glassTrimGeo = createChamferedBoardGeometry(1.86, 1.26, 0.04, 0.2, 0.01);
+
+        const slabSpecs = [
+          { y: -0.22, col: '#0c4a6e', em: '#0369a1', ei: 0.14 },
+          { y: 0.2, col: '#0284c7', em: '#38bdf8', ei: 0.24 },
+          { y: 0.62, col: '#38bdf8', em: '#7dd3fc', ei: 0.38 }
         ];
-        slabConfigs.forEach((cfg, idx) => {
+
+        slabSpecs.forEach((cfg, idx) => {
           const slab = new THREE.Mesh(
             slabGeo,
-            makeStandardMat(cfg.color, {
-              roughness: 0.22,
-              metalness: 0.55,
-              emissive: cfg.emissive,
-              emissiveIntensity: cfg.intensity
-            })
+            createMaterialPreset('anodizedAlloy', cfg.col, { emissive: cfg.em, emissiveIntensity: cfg.ei })
           );
-          slab.position.set(0.1, cfg.y, 0);
+          slab.position.set(0.12, cfg.y, 0);
           group.add(slab);
 
-          // Commit branch link pin
-          const linkPin = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.05, 0.05, 0.5, 8),
-            makeStandardMat('#7dd3fc', { roughness: 0.25, metalness: 0.8 })
+          const glassTrim = new THREE.Mesh(
+            glassTrimGeo,
+            createMaterialPreset('translucentGlass', '#bae6fd', { opacity: 0.22 })
           );
-          linkPin.rotation.z = Math.PI / 2;
-          linkPin.position.set(-0.45, cfg.y, 0);
-          linkPin.userData.isSecondaryDetail = idx < 2;
-          group.add(linkPin);
+          glassTrim.position.set(0.12, cfg.y + 0.08, 0);
+          glassTrim.userData.isSecondaryDetail = idx < 2;
+          group.add(glassTrim);
+
+          const collar = new THREE.Mesh(collarGeo, collarMat);
+          collar.position.set(-0.78, cfg.y, 0);
+          group.add(collar);
+
+          const coupler = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.56, 8), spine.material);
+          coupler.rotation.z = Math.PI / 2;
+          coupler.position.set(-0.48, cfg.y, 0);
+          group.add(coupler);
         });
         break;
       }
 
       case 'selinux': {
-        // Cơ chế bảo mật xuyên tầng (LSM): 4 khung vòm dọc + 2 vòng lá chắn bán trong suốt + Policy Gates
-        const shieldMat = makeStandardMat('#22c55e', {
-          roughness: 0.2,
-          metalness: 0.3,
+        // 6. SELinux: Cross-layer MAC via Linux Security Module (vertical arched perimeter + glass shields)
+        const glassShieldMat = createMaterialPreset('translucentGlass', '#22c55e', {
           emissive: '#16a34a',
-          emissiveIntensity: 0.32,
-          transparent: true,
-          opacity: 0.28,
+          emissiveIntensity: 0.22,
+          opacity: 0.2,
           side: THREE.DoubleSide
         });
+        const frameMat = createMaterialPreset('anodizedAlloy', '#4ade80', {
+          emissive: '#16a34a',
+          emissiveIntensity: 0.32
+        });
 
-        // Lower LSM ring (around Kernel / systemd) and Upper LSM ring (around deployments / containers)
         for (const ry of [-2.1, 1.25]) {
-          const hexRing = new THREE.Mesh(new THREE.CylinderGeometry(2.55, 2.55, 0.24, 6, 1, true), shieldMat.clone());
-          hexRing.position.y = ry;
-          group.add(hexRing);
+          const hexBand = new THREE.Mesh(new THREE.CylinderGeometry(2.54, 2.54, 0.22, 6, 1, true), glassShieldMat.clone());
+          hexBand.position.y = ry;
+          group.add(hexBand);
+
+          const hexRim = new THREE.Mesh(new THREE.TorusGeometry(2.55, 0.032, 6, 6), frameMat);
+          hexRim.rotation.x = Math.PI / 2;
+          hexRim.rotation.z = Math.PI / 6;
+          hexRim.position.y = ry + 0.11;
+          hexRim.userData.isSecondaryDetail = true;
+          group.add(hexRim);
         }
 
-        // 4 vertical arched LSM ribs spanning across layers
-        const ribMat = makeStandardMat('#4ade80', {
-          roughness: 0.25,
-          metalness: 0.65,
-          emissive: '#22c55e',
-          emissiveIntensity: 0.45
-        });
+        const gateMat = createMaterialPreset('brushedMetal', '#86efac', { emissive: '#22c55e', emissiveIntensity: 0.42 });
+        const gateGeo = new THREE.OctahedronGeometry(0.15, 0);
+        const gateInst = new THREE.InstancedMesh(gateGeo, gateMat, 8);
+        const _mGate = new THREE.Matrix4();
         for (let i = 0; i < 4; i++) {
           const angle = (i / 4) * Math.PI * 2 + Math.PI / 4;
           const curve = new THREE.CatmullRomCurve3([
             new THREE.Vector3(Math.cos(angle) * 2.1, -2.3, Math.sin(angle) * 2.1),
-            new THREE.Vector3(Math.cos(angle) * 2.75, -0.3, Math.sin(angle) * 2.75),
-            new THREE.Vector3(Math.cos(angle) * 2.65, 2.2, Math.sin(angle) * 2.65)
+            new THREE.Vector3(Math.cos(angle) * 2.74, -0.3, Math.sin(angle) * 2.74),
+            new THREE.Vector3(Math.cos(angle) * 2.64, 2.2, Math.sin(angle) * 2.64)
           ]);
-          const rib = new THREE.Mesh(new THREE.TubeGeometry(curve, 18, 0.055, 8, false), ribMat);
+          const rib = new THREE.Mesh(new THREE.TubeGeometry(curve, 18, 0.048, 8, false), frameMat);
           group.add(rib);
 
-          // Policy gate diamond node
-          const gate = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), ribMat);
-          gate.position.set(Math.cos(angle) * 2.75, -0.3, Math.sin(angle) * 2.75);
-          gate.userData.isSecondaryDetail = true;
-          group.add(gate);
+          _mGate.makeTranslation(Math.cos(angle) * 2.74, -0.3, Math.sin(angle) * 2.74);
+          gateInst.setMatrixAt(i * 2, _mGate);
+          _mGate.makeTranslation(Math.cos(angle) * 2.67, 1.25, Math.sin(angle) * 2.67);
+          gateInst.setMatrixAt(i * 2 + 1, _mGate);
         }
+        group.add(gateInst);
         break;
       }
 
       case 'wayland': {
-        // Giao thức hiển thị: cặp ống dẫn khung hình uốn cong + 2 vòng ghép buffer IPC
-        const pipeMat = makeStandardMat('#6366f1', {
-          roughness: 0.25,
-          metalness: 0.6,
-          emissive: '#4f46e5',
-          emissiveIntensity: 0.35
-        });
-        const ringMat = makeStandardMat('#a5b4fc', {
-          roughness: 0.2,
-          metalness: 0.8,
-          emissive: '#818cf8',
-          emissiveIntensity: 0.45
-        });
+        // 7. Wayland: Display Protocol IPC waveguide + ring-buffer couplers
+        const housing = new THREE.Mesh(
+          createChamferedBoardGeometry(1.62, 0.58, 0.16, 0.14, 0.025),
+          createMaterialPreset('darkCeramic', '#312e81')
+        );
+        group.add(housing);
 
-        for (const offset of [-0.42, 0.42]) {
+        const pipeMat = createMaterialPreset('anodizedAlloy', '#6366f1', { emissive: '#4f46e5', emissiveIntensity: 0.3 });
+        const ringMat = createMaterialPreset('brushedMetal', '#a5b4fc', { emissive: '#818cf8', emissiveIntensity: 0.35 });
+
+        for (const offset of [-0.44, 0.44]) {
           const curve = new THREE.CatmullRomCurve3([
-            new THREE.Vector3(offset, -0.55, -0.25),
-            new THREE.Vector3(offset * 0.8, 0.0, 0.2),
-            new THREE.Vector3(offset, 0.55, 0.05)
+            new THREE.Vector3(offset, -0.58, -0.24),
+            new THREE.Vector3(offset * 0.82, 0.0, 0.18),
+            new THREE.Vector3(offset, 0.58, 0.04)
           ]);
-          const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 16, 0.09, 10, false), pipeMat);
+          const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 16, 0.082, 10, false), pipeMat);
           group.add(tube);
 
-          const coupler = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.05, 8, 20), ringMat);
-          coupler.position.set(offset * 0.85, 0, 0.14);
+          const coupler = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.042, 8, 20), ringMat);
+          coupler.position.set(offset * 0.84, 0, 0.14);
           coupler.rotation.x = Math.PI / 2;
           group.add(coupler);
         }
-
-        const bridgeBar = new THREE.Mesh(
-          createChamferedBoardGeometry(1.5, 0.5, 0.14, 0.12, 0.02),
-          makeStandardMat('#4338ca', { roughness: 0.35, metalness: 0.6 })
-        );
-        group.add(bridgeBar);
         break;
       }
 
       case 'gnome-kde': {
-        // Phân biệt GNOME / Mutter (trái) và KDE / KWin (phải)
-        // GNOME / Mutter sub-cluster
-        const gnomeBase = new THREE.Mesh(
-          createChamferedBoardGeometry(1.35, 1.15, 0.16, 0.28, 0.03),
-          makeStandardMat('#294172', { roughness: 0.35, metalness: 0.5, emissive: '#51a2da', emissiveIntensity: 0.2 })
+        // 8. GNOME (Mutter) / KDE (KWin): Hai cụm desktop & compositor phân biệt rõ ràng
+        // Left: GNOME / Mutter
+        const gnomeTray = new THREE.Mesh(
+          createChamferedBoardGeometry(1.42, 1.18, 0.16, 0.32, 0.03),
+          createMaterialPreset('mattePolymer', '#1e3a5f')
         );
-        gnomeBase.position.set(-0.95, 0, 0);
-        group.add(gnomeBase);
+        gnomeTray.position.set(-0.98, 0, 0);
+        group.add(gnomeTray);
 
-        const mutterPane1 = new THREE.Mesh(
-          createChamferedBoardGeometry(1.05, 0.65, 0.06, 0.1, 0.015),
-          makeStandardMat('#51a2da', { roughness: 0.2, metalness: 0.3, emissive: '#3b82f6', emissiveIntensity: 0.25, transparent: true, opacity: 0.88 })
+        const mutterCore = new THREE.Mesh(
+          new THREE.SphereGeometry(0.24, 16, 12),
+          createMaterialPreset('brushedMetal', '#51a2da', { emissive: '#3b82f6', emissiveIntensity: 0.3 })
         );
-        mutterPane1.position.set(-0.95, 0.48, -0.1);
-        mutterPane1.rotation.x = Math.PI / 2.6;
-        group.add(mutterPane1);
+        mutterCore.position.set(-0.98, 0.24, 0.22);
+        group.add(mutterCore);
 
-        // KDE / KWin sub-cluster
-        const kdeBase = new THREE.Mesh(
-          createChamferedBoardGeometry(1.35, 1.15, 0.16, 0.1, 0.03),
-          makeStandardMat('#0f4c81', { roughness: 0.3, metalness: 0.6, emissive: '#06b6d4', emissiveIntensity: 0.22 })
+        const gnomePane = new THREE.Mesh(
+          createChamferedBoardGeometry(1.12, 0.68, 0.05, 0.12, 0.015),
+          createMaterialPreset('translucentGlass', '#60a5fa', { opacity: 0.55, emissive: '#3b82f6', emissiveIntensity: 0.22 })
         );
-        kdeBase.position.set(0.95, 0, 0);
-        group.add(kdeBase);
+        gnomePane.position.set(-0.98, 0.54, -0.14);
+        gnomePane.rotation.x = Math.PI / 2.6;
+        group.add(gnomePane);
+
+        // Right: KDE / KWin
+        const kdeTray = new THREE.Mesh(
+          createChamferedBoardGeometry(1.42, 1.18, 0.16, 0.08, 0.03),
+          createMaterialPreset('anodizedAlloy', '#0f4c81')
+        );
+        kdeTray.position.set(0.98, 0, 0);
+        group.add(kdeTray);
 
         const kwinCore = new THREE.Mesh(
-          new THREE.DodecahedronGeometry(0.32, 0),
-          makeStandardMat('#38bdf8', { roughness: 0.2, metalness: 0.75, emissive: '#0ea5e9', emissiveIntensity: 0.38 })
+          new THREE.DodecahedronGeometry(0.3, 0),
+          createMaterialPreset('brushedMetal', '#38bdf8', { emissive: '#0ea5e9', emissiveIntensity: 0.34 })
         );
-        kwinCore.position.set(0.95, 0.42, 0.05);
+        kwinCore.position.set(0.98, 0.42, 0.1);
         group.add(kwinCore);
 
-        const kwinPane = new THREE.Mesh(
-          createChamferedBoardGeometry(0.95, 0.55, 0.05, 0.06, 0.01),
-          makeStandardMat('#7dd3fc', { roughness: 0.2, metalness: 0.35, transparent: true, opacity: 0.78 })
+        const plasmaDock = new THREE.Mesh(
+          createChamferedBoardGeometry(1.15, 0.16, 0.06, 0.03, 0.01),
+          createMaterialPreset('brushedMetal', '#bae6fd')
         );
-        kwinPane.position.set(0.95, 0.64, -0.22);
-        kwinPane.rotation.x = Math.PI / 2.8;
-        kwinPane.userData.isSecondaryDetail = true;
-        group.add(kwinPane);
+        plasmaDock.position.set(0.98, 0.14, 0.42);
+        plasmaDock.userData.isSecondaryDetail = true;
+        group.add(plasmaDock);
+
+        const kdePane = new THREE.Mesh(
+          createChamferedBoardGeometry(1.02, 0.58, 0.05, 0.05, 0.01),
+          createMaterialPreset('translucentGlass', '#7dd3fc', { opacity: 0.5, emissive: '#0284c7', emissiveIntensity: 0.2 })
+        );
+        kdePane.position.set(0.98, 0.66, -0.24);
+        kdePane.rotation.x = Math.PI / 2.7;
+        kdePane.userData.isSecondaryDetail = true;
+        group.add(kdePane);
         break;
       }
 
       case 'pipewire': {
-        // Hệ thống xử lý & định tuyến media: Hub đồ thị nút 8 cạnh + 4 node đầu cuối nối bằng đường cong
-        const dspHub = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.55, 0.55, 0.34, 8),
-          makeStandardMat('#c2410c', { roughness: 0.32, metalness: 0.65, emissive: '#ea580c', emissiveIntensity: 0.3 })
+        // 9. PipeWire: Separated Media Graph Router
+        const dspChassis = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.56, 0.62, 0.32, 8),
+          createMaterialPreset('anodizedAlloy', '#c2410c', { emissive: '#9a3412', emissiveIntensity: 0.2 })
         );
-        group.add(dspHub);
+        group.add(dspChassis);
+
+        const centerCap = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.32, 0.36, 0.08, 8),
+          createMaterialPreset('brushedMetal', '#fb923c')
+        );
+        centerCap.position.y = 0.2;
+        group.add(centerCap);
 
         const waveRing = new THREE.Mesh(
-          new THREE.TorusGeometry(0.82, 0.045, 8, 28),
-          makeStandardMat('#fb923c', { roughness: 0.25, metalness: 0.7, emissive: '#f97316', emissiveIntensity: 0.45 })
+          new THREE.TorusGeometry(0.84, 0.042, 8, 28),
+          createMaterialPreset('emissiveTrace', '#fb923c', { emissive: '#f97316', emissiveIntensity: 0.42 })
         );
         waveRing.rotation.x = Math.PI / 2;
         group.add(waveRing);
-        animatedParts.push({ mesh: waveRing, type: 'pulseScale', speed: 2.2, amp: 0.06 });
+        animatedParts.push({ mesh: waveRing, type: 'pulseScale', speed: 2.2, amp: 0.055 });
 
-        const nodeMat = makeStandardMat('#fdba74', { roughness: 0.28, metalness: 0.6, emissive: '#ea580c', emissiveIntensity: 0.25 });
-        const linkMat = makeStandardMat('#fb923c', { roughness: 0.35, metalness: 0.5 });
+        const nodeMat = createMaterialPreset('brushedMetal', '#fdba74', { emissive: '#ea580c', emissiveIntensity: 0.22 });
+        const linkMat = createMaterialPreset('anodizedAlloy', '#fb923c');
         for (let i = 0; i < 4; i++) {
           const angle = (i / 4) * Math.PI * 2 + Math.PI / 4;
-          const nx = Math.cos(angle) * 1.15;
-          const nz = Math.sin(angle) * 1.15;
-          const node = new THREE.Mesh(new THREE.SphereGeometry(0.19, 14, 12), nodeMat);
+          const nx = Math.cos(angle) * 1.18;
+          const nz = Math.sin(angle) * 1.18;
+          const node = new THREE.Mesh(new THREE.SphereGeometry(0.18, 14, 12), nodeMat);
           node.position.set(nx, 0.14, nz);
           group.add(node);
 
           const curve = new THREE.CatmullRomCurve3([
-            new THREE.Vector3(0, 0, 0),
-            new THREE.Vector3(nx * 0.55, 0.26, nz * 0.55),
+            new THREE.Vector3(0, 0.04, 0),
+            new THREE.Vector3(nx * 0.55, 0.28, nz * 0.55),
             new THREE.Vector3(nx, 0.14, nz)
           ]);
-          const link = new THREE.Mesh(new THREE.TubeGeometry(curve, 10, 0.035, 6, false), linkMat);
+          const link = new THREE.Mesh(new THREE.TubeGeometry(curve, 10, 0.032, 6, false), linkMat);
           link.userData.isSecondaryDetail = true;
           group.add(link);
         }
@@ -465,78 +624,87 @@ export function buildFedoraArchitectureModel(scene) {
       }
 
       case 'podman-toolbx': {
-        // Hệ sinh thái container daemonless + Toolbx: 3 khoang lục giác gắn vòng nhãn MCS xanh lục
+        // 10. Podman / Toolbx: Daemonless OCI containers + MCS labeling (no central daemon tower)
         const baseManifold = new THREE.Mesh(
-          createChamferedBoardGeometry(2.3, 1.35, 0.14, 0.2, 0.025),
-          makeStandardMat('#4c1d95', { roughness: 0.4, metalness: 0.5 })
+          createChamferedBoardGeometry(2.38, 1.4, 0.16, 0.2, 0.025),
+          createMaterialPreset('darkCeramic', '#3b0764')
         );
-        baseManifold.position.set(0, -0.32, 0);
+        baseManifold.position.y = -0.32;
         group.add(baseManifold);
 
-        const podPositions = [
-          [-0.7, 0.16, 0.15, '#7e22ce', '#a855f7'],
-          [0.05, 0.22, -0.25, '#9333ea', '#c084fc'],
-          [0.75, 0.16, 0.2, '#6b21a8', '#e879f9'] // Toolbx dev pod
+        const podSpecs = [
+          [-0.72, 0.18, 0.14, '#7e22ce', '#a855f7'],
+          [0.04, 0.24, -0.26, '#9333ea', '#c084fc'],
+          [0.76, 0.18, 0.18, '#6b21a8', '#d946ef']
         ];
-        const mcsMat = makeStandardMat('#4ade80', { roughness: 0.25, metalness: 0.65, emissive: '#22c55e', emissiveIntensity: 0.45 });
+        const capMat = createMaterialPreset('brushedMetal', '#cbd5e1');
+        const mcsMat = createMaterialPreset('emissiveTrace', '#4ade80', { emissive: '#22c55e', emissiveIntensity: 0.45 });
 
-        for (const [px, py, pz, col, em] of podPositions) {
+        for (const [px, py, pz, col, em] of podSpecs) {
           const pod = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.32, 0.34, 0.78, 6),
-            makeStandardMat(col, { roughness: 0.3, metalness: 0.55, emissive: em, emissiveIntensity: 0.25 })
+            new THREE.CylinderGeometry(0.31, 0.34, 0.78, 6),
+            createMaterialPreset('anodizedAlloy', col, { emissive: em, emissiveIntensity: 0.22 })
           );
           pod.position.set(px, py, pz);
           group.add(pod);
 
+          const topCap = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.31, 0.07, 6), capMat);
+          topCap.position.set(px, py + 0.42, pz);
+          topCap.userData.isSecondaryDetail = true;
+          group.add(topCap);
+
           // SELinux Container Labeling & MCS collar ring
-          const mcsCollar = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.035, 8, 18), mcsMat);
+          const mcsCollar = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.034, 8, 18), mcsMat);
           mcsCollar.rotation.x = Math.PI / 2;
-          mcsCollar.position.set(px, py + 0.18, pz);
+          mcsCollar.position.set(px, py + 0.14, pz);
           group.add(mcsCollar);
         }
         break;
       }
 
       case 'flatpak': {
-        // Ứng dụng desktop sandbox: 2 lõi app bọc trong lồng Bubblewrap bán trong suốt + cầu nối Portal
-        const runtimeSlab = new THREE.Mesh(
-          createChamferedBoardGeometry(2.0, 1.05, 0.14, 0.18, 0.025),
-          makeStandardMat('#0f766e', { roughness: 0.35, metalness: 0.5 })
+        // 11. Flatpak: Sandboxed GUI apps (Bubblewrap cages + XDG Desktop Portal arch)
+        const runtimeTray = new THREE.Mesh(
+          createChamferedBoardGeometry(2.08, 1.12, 0.15, 0.18, 0.025),
+          createMaterialPreset('darkCeramic', '#115e59')
         );
-        runtimeSlab.position.set(0, -0.26, 0);
-        group.add(runtimeSlab);
+        runtimeTray.position.y = -0.26;
+        group.add(runtimeTray);
 
-        const shellMat = makeStandardMat('#2dd4bf', {
-          roughness: 0.18,
-          metalness: 0.2,
-          transparent: true,
-          opacity: 0.34,
+        const glassCageMat = createMaterialPreset('translucentGlass', '#2dd4bf', {
+          opacity: 0.26,
           emissive: '#14b8a6',
-          emissiveIntensity: 0.22
+          emissiveIntensity: 0.2
         });
-        const appMat = makeStandardMat('#0ea5e9', {
-          roughness: 0.28,
-          metalness: 0.55,
-          emissive: '#38bdf8',
-          emissiveIntensity: 0.35
+        const appCoreMat = createMaterialPreset('brushedMetal', '#38bdf8', {
+          emissive: '#0ea5e9',
+          emissiveIntensity: 0.34
         });
+        const wireMat = new THREE.LineBasicMaterial({ color: '#5eead4', transparent: true, opacity: 0.55 });
+        const cageGeo = new THREE.IcosahedronGeometry(0.42, 0);
+        const cageEdges = new THREE.EdgesGeometry(cageGeo);
 
         for (const ox of [-0.52, 0.52]) {
-          const appCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 1), appMat);
-          appCore.position.set(ox, 0.18, 0);
-          group.add(appCore);
+          const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 1), appCoreMat);
+          core.position.set(ox, 0.18, 0);
+          group.add(core);
 
-          const bubbleCage = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42, 0), shellMat);
-          bubbleCage.position.set(ox, 0.18, 0);
-          group.add(bubbleCage);
+          const glassShell = new THREE.Mesh(cageGeo, glassCageMat);
+          glassShell.position.set(ox, 0.18, 0);
+          group.add(glassShell);
+
+          const wire = new THREE.LineSegments(cageEdges, wireMat);
+          wire.position.set(ox, 0.18, 0);
+          wire.userData.isSecondaryDetail = true;
+          group.add(wire);
         }
 
-        // XDG Desktop Portal gate node
+        // XDG Desktop Portal bridge arch
         const portalArch = new THREE.Mesh(
-          new THREE.TorusGeometry(0.3, 0.045, 8, 18, Math.PI),
-          makeStandardMat('#5eead4', { roughness: 0.22, metalness: 0.7, emissive: '#14b8a6', emissiveIntensity: 0.45 })
+          new THREE.TorusGeometry(0.32, 0.045, 8, 18, Math.PI),
+          createMaterialPreset('brushedMetal', '#5eead4', { emissive: '#14b8a6', emissiveIntensity: 0.42 })
         );
-        portalArch.position.set(-0.98, 0.02, 0);
+        portalArch.position.set(-1.0, 0.02, 0);
         portalArch.rotation.y = Math.PI / 2;
         group.add(portalArch);
         break;
@@ -546,7 +714,7 @@ export function buildFedoraArchitectureModel(scene) {
     registerComponentGroup(def, group);
   }
 
-  // Dynamic architectural connection lines that stay attached during Exploded View
+  // Dynamic architectural connection lines staying attached during Exploded View
   const connectionGroup = new THREE.Group();
   scene.add(connectionGroup);
 
@@ -557,15 +725,15 @@ export function buildFedoraArchitectureModel(scene) {
     geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     const line = new THREE.Line(
       geom,
-      new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.55 })
+      new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.52 })
     );
     connectionGroup.add(line);
-    connectionRecords.push({ fromId, toId, line, positions });
+    connectionRecords.push({ fromId, toId, baseColor: new THREE.Color(color), line, positions });
   }
 
-  // Instanced data-flow pulse spheres along architectural connections
+  // Instanced data-flow pulses along connections
   const pulseCount = COMPONENT_CONNECTIONS.length;
-  const pulseGeo = new THREE.SphereGeometry(0.065, 10, 8);
+  const pulseGeo = new THREE.SphereGeometry(0.058, 10, 8);
   const pulseMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
   const pulseInstanced = new THREE.InstancedMesh(pulseGeo, pulseMat, pulseCount);
   pulseInstanced.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -577,7 +745,6 @@ export function buildFedoraArchitectureModel(scene) {
   if (pulseInstanced.instanceColor) pulseInstanced.instanceColor.needsUpdate = true;
   scene.add(pulseInstanced);
 
-  // Reusable scratch objects for zero-GC updates
   const _pA = new THREE.Vector3();
   const _pB = new THREE.Vector3();
   const _pMix = new THREE.Vector3();
@@ -607,6 +774,8 @@ export function buildFedoraArchitectureModel(scene) {
     for (const item of animatedParts) {
       if (item.type === 'spinY') {
         item.mesh.rotation.y = elapsedSec * item.speed;
+      } else if (item.type === 'spinX') {
+        item.mesh.rotation.x = Math.PI / 4 + elapsedSec * item.speed;
       } else if (item.type === 'bob') {
         item.mesh.position.y = item.baseY + Math.sin(elapsedSec * item.speed) * item.amp;
       } else if (item.type === 'pulseScale') {
@@ -630,7 +799,7 @@ export function buildFedoraArchitectureModel(scene) {
       const b = componentMap.get(conn.toId);
       _pA.copy(a.group.position);
       _pB.copy(b.group.position);
-      const t = (elapsedSec * 0.42 + i * 0.17) % 1;
+      const t = (elapsedSec * 0.4 + i * 0.17) % 1;
       _pMix.lerpVectors(_pA, _pB, t);
       _scale.set(1, 1, 1);
       _dummyMatrix.compose(_pMix, _quat, _scale);
@@ -643,25 +812,59 @@ export function buildFedoraArchitectureModel(scene) {
     connectionGroup.visible = visible;
   }
 
+  /**
+   * Interactive visual feedback:
+   * - Thành phần được chọn: highlight rõ.
+   * - Các cụm liên kết trực tiếp: giữ nguyên độ sáng & nhấn nhẹ.
+   * - Các cụm không liên quan: dịu bớt vừa phải (không ẩn hoặc đổi cấu trúc).
+   * - Đường kết nối liên quan: nổi bật; đường không liên quan: mờ nhẹ.
+   */
   function applyHighlight(selectedId, hoveredId) {
+    const activeNeighbors = selectedId ? neighborMap.get(selectedId) : null;
+
     for (const [id, entry] of componentMap.entries()) {
       const isSelected = id === selectedId;
       const isHovered = id === hoveredId;
+      const isNeighbor = activeNeighbors ? activeNeighbors.has(id) : false;
+      const isDimmed = Boolean(selectedId && !isSelected && !isNeighbor && !isHovered);
+
       entry.group.traverse((child) => {
         if (!child.isMesh || !child.material) return;
-        const baseColor = child.userData.baseEmissive;
+        const baseColor = child.userData.baseColor;
+        const baseEmissive = child.userData.baseEmissive;
         const baseIntensity = child.userData.baseEmissiveIntensity ?? 0;
+
+        if (baseColor) {
+          child.material.color.copy(baseColor).multiplyScalar(isDimmed ? 0.56 : 1.0);
+        }
+
         if (isSelected) {
           child.material.emissive.set('#51a2da');
-          child.material.emissiveIntensity = Math.max(baseIntensity + 0.55, 0.65);
+          child.material.emissiveIntensity = Math.max(baseIntensity + 0.45, 0.52);
         } else if (isHovered) {
           child.material.emissive.set('#93c5fd');
-          child.material.emissiveIntensity = Math.max(baseIntensity + 0.28, 0.35);
+          child.material.emissiveIntensity = Math.max(baseIntensity + 0.26, 0.32);
+        } else if (isNeighbor) {
+          if (baseEmissive) child.material.emissive.copy(baseEmissive);
+          child.material.emissiveIntensity = baseIntensity + 0.1;
         } else {
-          if (baseColor) child.material.emissive.copy(baseColor);
-          child.material.emissiveIntensity = baseIntensity;
+          if (baseEmissive) child.material.emissive.copy(baseEmissive);
+          child.material.emissiveIntensity = isDimmed ? baseIntensity * 0.25 : baseIntensity;
         }
       });
+    }
+
+    for (const conn of connectionRecords) {
+      if (!selectedId) {
+        conn.line.material.opacity = 0.52;
+        conn.line.material.color.copy(conn.baseColor);
+      } else if (conn.fromId === selectedId || conn.toId === selectedId) {
+        conn.line.material.opacity = 0.96;
+        conn.line.material.color.copy(conn.baseColor).lerp(new THREE.Color('#ffffff'), 0.25);
+      } else {
+        conn.line.material.opacity = 0.12;
+        conn.line.material.color.copy(conn.baseColor);
+      }
     }
   }
 

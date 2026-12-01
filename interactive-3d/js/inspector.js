@@ -1,18 +1,6 @@
 import * as THREE from 'three';
 import { FEDORA_COMPONENTS } from './data/components.js';
 
-const DEFAULT_INSPECTOR = {
-  layerLabel: 'Tổng quan hệ thống',
-  name: 'Chọn một thành phần 3D',
-  roleSummary: 'Nhấp trực tiếp vào khối 3D hoặc chọn từ danh sách bên trái để xem vai trò kỹ thuật.',
-  realRole:
-    'Mô hình phân tách đúng 11 thành phần theo nhiệm vụ kỹ thuật: từ phần cứng bên ngoài Fedora, nhân Linux, systemd user-space, hai mô hình triển khai DNF5/RPM vs OSTree/rpm-ostree, lớp bảo mật xuyên tầng SELinux (LSM), giao thức Wayland, compositor GNOME/Mutter & KDE/KWin, media PipeWire tới Podman/Toolbx và Flatpak.',
-  metaphorNote:
-    'Không gian 3D tách các cụm theo tầng và nhánh để dễ quan sát bằng mắt. Trong thực tế, SELinux thực thi qua LSM hooks trong nhân Linux, và một máy thường chạy DNF5/RPM hoặc OSTree/rpm-ostree, GNOME/Mutter hoặc KDE/KWin tùy Edition/Spin.',
-  tags: ['Three.js r187', 'WebGL 2', '11 Thành phần tách biệt', 'Offline Local'],
-  connections: []
-};
-
 export function createInspectorController({
   canvas,
   camera,
@@ -22,7 +10,8 @@ export function createInspectorController({
   onExplodeTargetChange,
   onPresetSelect,
   onToggleFlow,
-  onToggleLinks
+  onToggleLinks,
+  onResetOverview
 }) {
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
@@ -33,20 +22,235 @@ export function createInspectorController({
   const explodeValueEl = document.getElementById('explode-value');
   const qualityDetailEl = document.getElementById('quality-detail');
 
+  // Compact Selection Pill (replaces old fixed right panel)
+  const selectionPill = document.getElementById('selection-pill');
   const inspLayer = document.getElementById('insp-layer');
   const inspTitle = document.getElementById('insp-title');
   const inspRole = document.getElementById('insp-role');
-  const inspRealRole = document.getElementById('insp-real-role');
-  const inspMetaphor = document.getElementById('insp-metaphor');
-  const inspTags = document.getElementById('insp-tags');
-  const inspConnections = document.getElementById('insp-connections');
+  const inspGuideLink = document.getElementById('insp-guide-link');
+  const pillOverviewBtn = document.getElementById('pill-overview-btn');
+  const pillCloseBtn = document.getElementById('pill-close-btn');
+
+  // Performance HUD toggle
+  const perfHudBtn = document.getElementById('toggle-perf-hud');
+  const statsBar = document.getElementById('stats-bar');
+
+  // Auto-hide Left Sidebar controls
+  const sidebar = document.getElementById('left-sidebar');
+  const edgeTrigger = document.getElementById('sidebar-edge-trigger');
+  const sidebarToggleBtn = document.getElementById('sidebar-toggle-btn');
+  const sidebarPinBtn = document.getElementById('sidebar-pin-btn');
+  const sidebarCloseBtn = document.getElementById('sidebar-close-btn');
 
   let selectedId = null;
   let hoveredId = null;
   let pointerDownPos = { x: 0, y: 0 };
 
+  let sidebarOpen = false;
+  let sidebarPinned = false;
+  let sidebarInteracting = false;
+  let sidebarKeyboardFocus = false;
+  let lastInputWasPointer = false;
+  let hasPointerPos = false;
+  let lastPointerPos = { x: -1, y: -1 };
+  let closeTimer = null;
+
   const defById = new Map(FEDORA_COMPONENTS.map((c) => [c.id, c]));
   const listButtons = new Map();
+
+  function isTouchOrCompact() {
+    return window.matchMedia('(hover: none)').matches || window.innerWidth <= 960;
+  }
+
+  function updatePointerPos(e, allowZeroCancel = false) {
+    if (!e || !Number.isFinite(e.clientX) || !Number.isFinite(e.clientY)) return;
+    if (!allowZeroCancel && e.type === 'pointercancel' && e.clientX === 0 && e.clientY === 0) return;
+    lastPointerPos = { x: e.clientX, y: e.clientY };
+    hasPointerPos = true;
+  }
+
+  function isPointInsideElement(el, x, y) {
+    if (!el || !Number.isFinite(x) || !Number.isFinite(y)) return false;
+    const r = el.getBoundingClientRect();
+    return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+  }
+
+  function isPointerInsideSidebarOrEdge() {
+    if (!hasPointerPos) return false;
+    return (
+      isPointInsideElement(sidebar, lastPointerPos.x, lastPointerPos.y) ||
+      isPointInsideElement(edgeTrigger, lastPointerPos.x, lastPointerPos.y)
+    );
+  }
+
+  function clearCloseTimer() {
+    if (closeTimer !== null) {
+      clearTimeout(closeTimer);
+      closeTimer = null;
+    }
+  }
+
+  function setSidebarOpen(open, options = {}) {
+    clearCloseTimer();
+    const nextOpen = sidebarPinned ? true : open;
+    sidebarOpen = nextOpen;
+    sidebar.classList.toggle('open', nextOpen);
+    sidebarToggleBtn.setAttribute('aria-expanded', String(nextOpen));
+    sidebarToggleBtn.classList.toggle('hidden-when-open', nextOpen);
+    if (!nextOpen) {
+      sidebarKeyboardFocus = false;
+      if (sidebar.contains(document.activeElement)) {
+        if (options.restoreFocus) {
+          sidebarToggleBtn.focus({ preventScroll: true });
+        } else if (typeof document.activeElement?.blur === 'function') {
+          document.activeElement.blur();
+        }
+      }
+    }
+  }
+
+  function scheduleSidebarClose() {
+    clearCloseTimer();
+    if (sidebarPinned || sidebarInteracting || sidebarKeyboardFocus || isTouchOrCompact()) return;
+    closeTimer = setTimeout(() => {
+      if (!sidebarPinned && !sidebarInteracting && !sidebarKeyboardFocus) {
+        setSidebarOpen(false);
+      }
+    }, 340);
+  }
+
+  function setSidebarPinned(pinned) {
+    sidebarPinned = pinned;
+    sidebarPinBtn.setAttribute('aria-pressed', String(pinned));
+    sidebarPinBtn.classList.toggle('active', pinned);
+    sidebarPinBtn.textContent = pinned ? 'Đã ghim' : 'Ghim';
+    if (pinned) {
+      setSidebarOpen(true);
+    }
+  }
+
+  window.addEventListener('pointermove', (e) => {
+    updatePointerPos(e);
+  });
+
+  window.addEventListener(
+    'pointerdown',
+    (e) => {
+      updatePointerPos(e);
+      lastInputWasPointer = true;
+    },
+    true
+  );
+
+  window.addEventListener(
+    'keydown',
+    () => {
+      lastInputWasPointer = false;
+    },
+    true
+  );
+
+  edgeTrigger.addEventListener('pointerenter', (e) => {
+    updatePointerPos(e);
+    if (isTouchOrCompact()) return;
+    setSidebarOpen(true);
+  });
+
+  edgeTrigger.addEventListener('pointerleave', (e) => {
+    updatePointerPos(e);
+    if (isPointerInsideSidebarOrEdge()) return;
+    scheduleSidebarClose();
+  });
+
+  sidebar.addEventListener('pointerenter', (e) => {
+    updatePointerPos(e);
+    clearCloseTimer();
+  });
+
+  sidebar.addEventListener('pointerleave', (e) => {
+    updatePointerPos(e);
+    scheduleSidebarClose();
+  });
+
+  // Prevent auto-hide while interacting with slider/buttons or keyboard focus
+  sidebar.addEventListener('pointerdown', (e) => {
+    updatePointerPos(e);
+    lastInputWasPointer = true;
+    sidebarInteracting = true;
+    sidebarKeyboardFocus = false;
+    clearCloseTimer();
+  });
+
+  function handlePointerEnd(e) {
+    updatePointerPos(e);
+    const wasInteracting = sidebarInteracting;
+    sidebarInteracting = false;
+    setTimeout(() => {
+      lastInputWasPointer = false;
+    }, 0);
+    if (!wasInteracting) return;
+    if (sidebarPinned || sidebarKeyboardFocus || isTouchOrCompact()) return;
+    if (!isPointerInsideSidebarOrEdge()) {
+      scheduleSidebarClose();
+    }
+  }
+
+  window.addEventListener('pointerup', handlePointerEnd);
+  window.addEventListener('pointercancel', handlePointerEnd);
+
+  sidebar.addEventListener('focusin', () => {
+    clearCloseTimer();
+    if (!lastInputWasPointer) {
+      sidebarKeyboardFocus = true;
+    }
+    if (!sidebarOpen) setSidebarOpen(true);
+  });
+
+  sidebar.addEventListener('keydown', () => {
+    sidebarKeyboardFocus = true;
+    clearCloseTimer();
+  });
+
+  sidebar.addEventListener('focusout', (e) => {
+    if (!sidebar.contains(e.relatedTarget)) {
+      sidebarKeyboardFocus = false;
+      if (sidebarOpen && !sidebarPinned && !sidebarInteracting && !isPointerInsideSidebarOrEdge()) {
+        scheduleSidebarClose();
+      }
+    }
+  });
+
+  sidebarToggleBtn.addEventListener('click', () => {
+    hideTooltip();
+    if (sidebarPinned) {
+      setSidebarOpen(true);
+      return;
+    }
+    setSidebarOpen(!sidebarOpen);
+  });
+
+  sidebarPinBtn.addEventListener('click', () => {
+    hideTooltip();
+    setSidebarPinned(!sidebarPinned);
+  });
+
+  sidebarCloseBtn.addEventListener('click', (e) => {
+    hideTooltip();
+    if (sidebarPinned) setSidebarPinned(false);
+    setSidebarOpen(false, { restoreFocus: e.detail === 0 });
+  });
+
+  // Performance HUD Hide / Show (hidden by default; keeps measuring regardless)
+  function togglePerfHud() {
+    hideTooltip();
+    const isHidden = statsBar.classList.toggle('hidden');
+    const visible = !isHidden;
+    perfHudBtn.setAttribute('aria-expanded', String(visible));
+    perfHudBtn.classList.toggle('active', visible);
+    perfHudBtn.textContent = visible ? 'Ẩn thông số' : 'Hiện thông số';
+  }
+
+  perfHudBtn.addEventListener('click', togglePerfHud);
 
   // Populate left 11-component navigation list
   for (const comp of FEDORA_COMPONENTS) {
@@ -88,25 +292,16 @@ export function createInspectorController({
     }
   }
 
-  function renderInspector(comp) {
-    const data = comp || DEFAULT_INSPECTOR;
-    inspLayer.textContent = data.layerLabel;
-    inspTitle.textContent = data.name;
-    inspRole.textContent = data.roleSummary;
-    inspRealRole.textContent = data.realRole;
-    inspMetaphor.textContent = data.metaphorNote;
-
-    inspTags.innerHTML = '';
-    for (const t of data.tags) {
-      const li = document.createElement('li');
-      li.textContent = t;
-      inspTags.appendChild(li);
+  function renderSelectionPill(comp) {
+    if (!comp) {
+      selectionPill.classList.add('hidden');
+      return;
     }
-
-    inspConnections.textContent =
-      data.connections && data.connections.length
-        ? `Liên kết trực tiếp: ${data.connections.join(' · ')}`
-        : 'Chọn một thành phần để xem các liên kết trực tiếp.';
+    inspLayer.textContent = comp.layerLabel;
+    inspTitle.textContent = comp.name;
+    inspRole.textContent = comp.roleSummary;
+    inspGuideLink.href = `./architecture-guide.html#${comp.id}`;
+    selectionPill.classList.remove('hidden');
   }
 
   function selectComponent(id, focusCamera = false) {
@@ -115,7 +310,7 @@ export function createInspectorController({
       btn.classList.toggle('active', btnId === id);
     }
     const comp = id ? defById.get(id) : null;
-    renderInspector(comp);
+    renderSelectionPill(comp);
     model.applyHighlight(selectedId, hoveredId);
     onSelectComponent?.(comp, focusCamera);
   }
@@ -169,15 +364,25 @@ export function createInspectorController({
   canvas.addEventListener('pointerup', (e) => {
     const dx = e.clientX - pointerDownPos.x;
     const dy = e.clientY - pointerDownPos.y;
-    // Only treat as click if pointer didn't orbit-drag
     if (Math.hypot(dx, dy) > 5 || e.button !== 0) return;
     const hitId = pickAtClientPos(e.clientX, e.clientY);
-    selectComponent(hitId, false);
+    selectComponent(hitId, Boolean(hitId));
   });
 
   document.getElementById('clear-selection').addEventListener('click', () => {
     hideTooltip();
     selectComponent(null, false);
+  });
+
+  pillCloseBtn.addEventListener('click', () => {
+    hideTooltip();
+    selectComponent(null, false);
+  });
+
+  pillOverviewBtn.addEventListener('click', () => {
+    hideTooltip();
+    selectComponent(null, false);
+    onResetOverview?.();
   });
 
   // Quality selector
@@ -243,11 +448,16 @@ export function createInspectorController({
     onToggleLinks(e.target.checked);
   });
 
-  renderInspector(null);
+  renderSelectionPill(null);
 
   return {
     selectComponent,
     hideTooltip,
+    togglePerfHud,
+    isSidebarOpen: () => sidebarOpen,
+    isSidebarPinned: () => sidebarPinned,
+    setSidebarOpen,
+    setSidebarPinned,
     setPresetActive(key) {
       presetButtons.forEach((b) => b.classList.toggle('active', b.dataset.preset === key));
     }
