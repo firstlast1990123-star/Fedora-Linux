@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fedora Linux — Interactive 3D Architecture Prototype (Three.js r187)</title>
+  <link rel="stylesheet" href="./css/style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/three.module.js",
+        "three/controls/OrbitControls.js": "./vendor/three/OrbitControls.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="app">
+    <canvas id="scene-canvas" aria-label="Fedora Linux 3D Architecture Viewport"></canvas>
+
+    <!-- Top Header Bar -->
+    <header class="hud-top">
+      <div class="brand-block">
+        <div class="brand-badge" aria-hidden="true">F</div>
+        <div>
+          <h1>Fedora Linux — Kiến trúc 3D Tương tác</h1>
+          <p class="subtitle">Prototype Giai đoạn 2 · Three.js r187 (Local Offline) · 11 thành phần tách biệt</p>
+        </div>
+      </div>
+
+      <div class="stats-bar" id="stats-bar" aria-live="polite">
+        <div class="stat-pill">
+          <span class="stat-label">FPS</span>
+          <span class="stat-value" id="stat-fps">--</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">Min FPS</span>
+          <span class="stat-value" id="stat-min-fps">--</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">Frame</span>
+          <span class="stat-value" id="stat-frame">-- ms</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">Draw Calls</span>
+          <span class="stat-value" id="stat-calls">--</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">Triangles</span>
+          <span class="stat-value" id="stat-tris">--</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">WebGL</span>
+          <span class="stat-value" id="stat-webgl">--</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Left Quick Component List & Controls -->
+    <aside class="hud-left" aria-label="Điều khiển mô hình và danh sách thành phần">
+      <section class="panel-section">
+        <div class="section-header">
+          <h2>Chất lượng Render</h2>
+          <span class="hint-tag" id="quality-hint">1 WebGL Context</span>
+        </div>
+        <div class="segmented-group" role="group" aria-label="Render Quality Profiles">
+          <button type="button" class="seg-btn active" data-quality="standard">Standard</button>
+          <button type="button" class="seg-btn" data-quality="balanced">Balanced</button>
+          <button type="button" class="seg-btn" data-quality="performance">Performance</button>
+        </div>
+        <p class="micro-note" id="quality-detail">
+          DPR ≤ 1.5 · Bóng đổ mềm · Đầy đủ luồng dữ liệu
+        </p>
+      </section>
+
+      <section class="panel-section">
+        <div class="section-header">
+          <h2>Exploded View</h2>
+          <span class="value-badge" id="explode-value">0%</span>
+        </div>
+        <div class="explode-controls">
+          <input
+            type="range"
+            id="explode-slider"
+            min="0"
+            max="100"
+            value="0"
+            step="1"
+            aria-label="Mức độ tách lớp Exploded View"
+          />
+          <button type="button" class="action-btn" id="explode-toggle">Tách lớp</button>
+        </div>
+        <div class="toggle-row">
+          <label class="checkbox-label">
+            <input type="checkbox" id="toggle-flow" checked />
+            <span>Hoạt ảnh luồng kiến trúc</span>
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="toggle-links" checked />
+            <span>Đường kết nối</span>
+          </label>
+        </div>
+      </section>
+
+      <section class="panel-section">
+        <div class="section-header">
+          <h2>Góc máy (Camera Presets)</h2>
+        </div>
+        <div class="preset-grid" id="preset-grid">
+          <button type="button" class="preset-btn active" data-preset="overview">Tổng quan</button>
+          <button type="button" class="preset-btn" data-preset="kernel">Kernel &amp; LSM</button>
+          <button type="button" class="preset-btn" data-preset="deploy">DNF5 vs OSTree</button>
+          <button type="button" class="preset-btn" data-preset="desktop">Wayland &amp; Media</button>
+          <button type="button" class="preset-btn" data-preset="containers">Podman &amp; Flatpak</button>
+          <button type="button" class="preset-btn" data-preset="side">Mặt cắt Exploded</button>
+        </div>
+      </section>
+
+      <section class="panel-section component-nav-section">
+        <div class="section-header">
+          <h2>11 Thành phần kiến trúc</h2>
+          <button type="button" class="text-btn" id="clear-selection">Bỏ chọn</button>
+        </div>
+        <ul class="component-list" id="component-list"></ul>
+      </section>
+    </aside>
+
+    <!-- Right Component Inspector -->
+    <aside class="hud-right" id="inspector-panel" aria-label="Component Inspector">
+      <div class="inspector-header">
+        <span class="layer-chip" id="insp-layer">Tổng quan hệ thống</span>
+        <h2 id="insp-title">Chọn một thành phần 3D</h2>
+        <p class="insp-subtitle" id="insp-role">
+          Nhấp trực tiếp vào khối 3D hoặc chọn từ danh sách bên trái để xem vai trò kỹ thuật.
+        </p>
+      </div>
+
+      <div class="inspector-body" id="insp-body">
+        <div class="info-card">
+          <h3>Vai trò kỹ thuật thực tế trong Fedora</h3>
+          <p id="insp-real-role">
+            Mô hình phân tách đúng 11 thành phần theo nhiệm vụ kỹ thuật: từ phần cứng bên ngoài Fedora, nhân Linux, systemd user-space, hai mô hình triển khai DNF5/RPM vs OSTree/rpm-ostree, lớp bảo mật xuyên tầng SELinux (LSM), giao thức Wayland, compositor GNOME/Mutter &amp; KDE/KWin, media PipeWire tới Podman/Toolbx và Flatpak.
+          </p>
+        </div>
+
+        <div class="info-card metaphor-card">
+          <h3>Phân biệt ẩn dụ 3D &amp; Triển khai thật</h3>
+          <p id="insp-metaphor">
+            Không gian 3D tách các cụm theo tầng và nhánh để dễ quan sát bằng mắt. Trong thực tế, SELinux chạy qua LSM hooks trong nhân Linux chứ không phải khung lưới vật lý, và một máy thường chạy DNF5/RPM hoặc OSTree/rpm-ostree, GNOME/Mutter hoặc KDE/KWin tùy Edition/Spin.
+          </p>
+        </div>
+
+        <div class="info-card">
+          <h3>Công nghệ &amp; Liên kết chính</h3>
+          <ul class="tag-list" id="insp-tags"></ul>
+          <p class="connections-text" id="insp-connections"></p>
+        </div>
+      </div>
+
+      <footer class="controls-help">
+        <span><strong>Chuột trái:</strong> Xoay (Orbit)</span>
+        <span><strong>Cuộn:</strong> Phóng to/nhỏ</span>
+        <span><strong>Chuột phải:</strong> Kéo (Pan)</span>
+        <span><strong>Click:</strong> Chọn khối</span>
+      </footer>
+    </aside>
+
+    <!-- Hover Tooltip -->
+    <div id="hover-tooltip" class="hover-tooltip hidden" role="status"></div>
+  </div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,39 @@
+# Environment, secrets, and credentials
+.env
+.env.*
+*.pem
+*.key
+*.p12
+cookies.txt
+.git-credentials
+
+# OS and editor artifacts
+.DS_Store
+Thumbs.db
+*~
+*.swp
+*.swo
+.vscode/
+.idea/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+
+# Node / JS build & dependencies (if added later)
+node_modules/
+dist/
+build/
+coverage/
+.nyc_output/
+
+# Logs and temporary files
+*.log
+*.tmp
+*.temp
+tmp/
+
+# Duplicate Phase 2 screenshot kept locally on disk (identical to before_03_preset_dnf5_vs_ostree.png)
+docs/screenshots/03_preset_dnf5_vs_ostree.png
